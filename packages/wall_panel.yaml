@@ -1,0 +1,38 @@
+wall_panel_config:
+  # Trigger-based sensors restore their state and attributes on HA restart.
+  template:
+    - triggers:
+        - trigger: event
+          event_type: wall_panel_board_saved
+      sensor:
+        - name: Wall Panel Board
+          unique_id: wall_panel_board
+          default_entity_id: sensor.wall_panel_board
+          state: "{{ trigger.event.context.id }}"
+          attributes:
+            board: "{{ trigger.event.data.board }}"
+
+  script:
+    wall_panel_save:
+      alias: Save wall whiteboard
+      mode: queued
+      trace:
+        stored_traces: 0
+      sequence:
+        - variables:
+            result: {saved: false}
+        - if: >-
+            {{ previous is defined and previous == states('sensor.wall_panel_board')
+               and board is string and board.startswith('v1:') and board | length <= 65536 }}
+          then:
+            - event: wall_panel_board_saved
+              event_data:
+                board: "{{ board }}"
+            # Keep the queue locked until the new revision is visible.
+            - wait_template: "{{ states('sensor.wall_panel_board') != previous }}"
+              timeout: 5
+            - variables:
+                result:
+                  saved: "{{ wait.completed and state_attr('sensor.wall_panel_board', 'board') == board }}"
+        - stop: Return save status
+          response_variable: result

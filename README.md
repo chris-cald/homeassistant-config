@@ -21,6 +21,12 @@ Git contains declarative YAML, room packages, blueprints, and vendored themes. I
 4. Use the narrowest supported reload for the changed integration. A Home Assistant restart needs explicit maintenance approval.
 5. Verify `http://127.0.0.1:8123/` and the changed entity or automation; restore the saved file if behavior differs.
 
+## Wall panel
+
+Tap a room heading to switch rooms; hold the music tile to open the named player. Tap the shared board to type or draw, then Save. Until the first save it shows the old text note. All HA users with access to the board sensor and save script share the same content. The trigger sensor uses HA's restore state, not continuous disk writes: abrupt power loss can lose recent edits.
+
+Run `node --test dashboards/wall-panel.test.cjs` with Ruby, TypeScript, Playwright and Chromium available. Build with `tsc --strict --target ES2022 --outDir /tmp/wall-build dashboards/wall-whiteboard.ts`. Deploy the generated `wall-whiteboard.js` to `/config/hass/www/` (never Git), not the note data. Bump the `extra_module_url` version on upgrades. Initial setup needs an approved HA restart and a browser refresh.
+
 ## Validation baseline
 
 `hass check` currently exits 0, but disables five legacy items with missing device IDs: **Open Gate**, **Close Gate**, **Auto Open Garage**, **Auto Close Garage**, and **Unlock Front Door**. Treat this as an existing baseline and report it during validation; do not silently change it during unrelated work.

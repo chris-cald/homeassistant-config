@@ -93,17 +93,21 @@ views:
                   service: script.turn_on
                   target:
                     entity_id: script.1594508840105
-          - type: media-control
+          - &music
+            <<: &now_playing
+              type: tile
+              icon: mdi:music-note
+              state_content: [state, media_title, media_artist]
+              tap_action: {action: none}
+              icon_tap_action: {action: none}
+              hold_action: {action: more-info}
+              icon_hold_action: {action: more-info}
+              grid_options: {columns: full}
+            name: Music · Family Room
             entity: media_player.family_room
           - &whiteboard
-            type: tile
-            entity: input_text.wall_panel_note
-            name: Whiteboard
-            icon: mdi:note-text-outline
-            state_content: state
-            tap_action:
-              action: navigate
-              navigation_path: /wall-panel/notes
+            type: custom:wall-whiteboard
+            grid_options: {columns: full, rows: auto}
 
   - title: Choose a room
     path: rooms
@@ -174,6 +178,7 @@ views:
               - *downstairs
               - *alarm
               - *away
+          - *music
           - *whiteboard
 
   - <<: *room_view
@@ -191,6 +196,7 @@ views:
               - *downstairs
               - *alarm
               - *away
+          - *music
           - *whiteboard
 
   - <<: *room_view
@@ -208,6 +214,7 @@ views:
               - *downstairs
               - *alarm
               - *away
+          - *music
           - *whiteboard
 
   - <<: *room_view
@@ -225,6 +232,7 @@ views:
               - *downstairs
               - *alarm
               - *away
+          - *music
           - *whiteboard
 
   - <<: *room_view
@@ -242,7 +250,8 @@ views:
               - *downstairs
               - *alarm
               - *away
-          - type: media-control
+          - <<: *now_playing
+            name: Media · Game Room
             entity: media_player.samsung_un65js8000
           - *whiteboard
 
@@ -261,6 +270,7 @@ views:
               - *downstairs
               - *alarm
               - *away
+          - *music
           - *whiteboard
 
   - <<: *room_view
@@ -278,6 +288,7 @@ views:
               - {type: tile, entity: climate.upstairs, name: Temperature}
               - *alarm
               - *away
+          - *music
           - *whiteboard
 
   - <<: *room_view
@@ -295,28 +306,8 @@ views:
               - {type: tile, entity: climate.master_suite, name: Temperature}
               - *alarm
               - *away
+          - *music
           - *whiteboard
-
-  - title: Whiteboard
-    path: notes
-    subview: true
-    type: sections
-    sections:
-      - type: grid
-        cards:
-          - type: heading
-            heading: Whiteboard
-            heading_style: title
-          - type: markdown
-            content: >-
-              {% set note = states('input_text.wall_panel_note') %}
-              {{ 'Tap Edit note to add one.' if note in ['unknown', 'unavailable', ''] else note }}
-          - type: tile
-            entity: input_text.wall_panel_note
-            name: Edit note
-            icon: mdi:pencil
-            tap_action:
-              action: more-info
 
   - title: Room
     path: room

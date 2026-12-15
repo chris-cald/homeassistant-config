@@ -1,0 +1,102 @@
+// Run from the repo root with Playwright on NODE_PATH and tsc on PATH.
+const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+const { mkdtempSync, rmSync } = require('node:fs');
+const { tmpdir } = require('node:os');
+const { chromium } = require('playwright');
+
+require('node:test')('room media and shared whiteboard', async t => {
+  const views = JSON.parse(execFileSync('ruby', ['-ryaml', '-rjson', '-e',
+    'puts YAML.safe_load(File.read(ARGV[0]), aliases: true).to_json',
+    'dashboards/wall-panel.yaml'])).views;
+  const rooms = views.filter(v => !v.subview);
+  assert.equal(rooms.length, 9);
+  for (const room of rooms) {
+    const [media, board] = room.sections.at(-1).cards.slice(-2);
+    assert.equal(media.type, 'tile');
+    assert.equal(media.entity, room.path === 'game-room' ? 'media_player.samsung_un65js8000' : 'media_player.family_room');
+    for (const prefix of ['', 'icon_']) {
+      assert.equal(media[prefix+'tap_action'].action, 'none');
+      assert.equal(media[prefix+'hold_action'].action, 'more-info');
+    }
+    assert.equal(board.type, 'custom:wall-whiteboard');
+  }
+  const dir = mkdtempSync(tmpdir()+'/wall-panel-');
+  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  execFileSync('tsc', ['--strict', '--target', 'ES2022', '--outDir', dir, 'dashboards/wall-whiteboard.ts'], {stdio:'inherit'});
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({viewport:{width:1280,height:800}, hasTouch:true});
+  page.setDefaultTimeout(3000);
+  await page.setContent('<main style="width:360px"></main>');
+  await page.addScriptTag({path:dir+'/wall-whiteboard.js', type:'module'});
+  await page.evaluate(async () => {
+    await customElements.whenDefined('wall-whiteboard');
+    window.board = {state:'unknown', attributes:{}};
+    window.mount = () => {
+      const card = document.createElement('wall-whiteboard');
+      card.setConfig({type:'custom:wall-whiteboard'});
+      document.querySelector('main').replaceChildren(card);
+      window.refresh = () => card.hass = {states:{'sensor.wall_panel_board':window.board,
+        'input_text.wall_panel_note':{state:'Existing note'}}, callWS: async msg => {
+        if (msg.type !== 'call_service' || msg.domain !== 'script' || msg.service !== 'wall_panel_save' ||
+            msg.service_data.previous !== window.board.state || window.offline) throw Error('Save failed');
+        if (window.conflict) return {response:{saved:false}};
+        window.board = {state:'saved', attributes:{board:msg.service_data.board}};
+        window.refresh();
+        return msg.return_response && {response:{saved:true}};
+      }};
+      window.refresh();
+    };
+    window.mount();
+  });
+  const preview = page.getByRole('button',{name:/whiteboard/i});
+  const note = page.getByRole('textbox');
+  assert.match(await preview.innerText(), /Existing note/);
+  assert.equal(await note.count(), 0);
+  await preview.tap();
+  await note.fill('Bring milk <b>today</b>');
+  await page.getByRole('button',{name:'Cancel'}).click();
+  assert.match(await preview.innerText(), /Existing note/);
+  await preview.tap();
+  await note.fill('Bring milk <b>today</b>');
+  const ink = page.locator('dialog svg');
+  const {x,y} = await ink.boundingBox();
+  const input = await page.context().newCDPSession(page);
+  for (const [i,type] of ['mousePressed','mouseMoved','mouseReleased'].entries()) {
+    await input.send('Input.dispatchMouseEvent',{type, pointerType:'pen', button:'left',
+      buttons:i === 2 ? 0 : 1, x:x+20+i*60, y:y+30+i*20});
+  }
+  for (const [i,type] of ['touchStart','touchMove','touchEnd'].entries()) {
+    await input.send('Input.dispatchTouchEvent',{type,
+      touchPoints:i === 2 ? [] : [{x:x+80+i*80, y:y+130+i*50}]});
+  }
+  assert.equal(await ink.locator('path').count(), 2);
+  for (const stroke of await ink.locator('path').all()) {
+    const length = await stroke.evaluate(element => element.getTotalLength());
+    assert.ok(length > 40, 'pen and touch gestures must leave visible lines');
+  }
+  await page.getByRole('button',{name:'Undo'}).click();
+  assert.equal(await ink.locator('path').count(), 1);
+  const save = page.getByRole('button',{name:'Save'});
+  await page.evaluate(() => window.offline = true);
+  await save.click();
+  await page.getByRole('alert').waitFor();
+  assert.equal(await note.inputValue(), 'Bring milk <b>today</b>');
+  await page.evaluate(() => {window.offline = false; window.conflict = true});
+  await save.click();
+  assert.equal(await note.inputValue(), 'Bring milk <b>today</b>');
+  assert.equal(await note.isVisible(), true);
+  await page.evaluate(() => window.conflict = false);
+  await save.click();
+  await page.locator('dialog').waitFor({state:'hidden'});
+  await page.evaluate(() => window.mount());
+  assert.match(await preview.innerText(), /Bring milk <b>today<\/b>/);
+  assert.equal(await preview.locator('svg path').count(), 1);
+  await preview.tap();
+  await note.fill('Unsaved draft');
+  await page.evaluate(() => {window.board.state='other-user'; window.refresh()});
+  await save.click();
+  assert.match(await page.getByRole('alert').innerText(), /changed/);
+  assert.equal(await note.inputValue(), 'Unsaved draft');
+});
