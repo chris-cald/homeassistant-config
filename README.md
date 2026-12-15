@@ -23,6 +23,8 @@ Git contains declarative YAML, room packages, blueprints, and vendored themes. I
 
 ## Wall panel
 
+Edit **Wall Panel** (`/wall-panel/home`) in Home Assistant as an admin. The UI stores changes in HA backups, not Git. `dashboards/wall-panel.yaml` is only the initial layout: on a fresh install create a dashboard with URL `wall-panel` and import the seed in the raw configuration editor. Do not reimport over UI edits. Room views are independent after import; the whiteboard data stays shared. The custom whiteboard card itself uses the code editor.
+
 Tap a room heading to switch rooms; hold the music tile to open the named player. Tap the shared board to type or draw, then Save. Until the first save it shows the old text note. All HA users with access to the board sensor and save script share the same content. The trigger sensor uses HA's restore state, not continuous disk writes: abrupt power loss can lose recent edits.
 
 Run `node --test dashboards/wall-panel.test.cjs` with Ruby, TypeScript, Playwright and Chromium available. Build with `tsc --strict --target ES2022 --outDir /tmp/wall-build dashboards/wall-whiteboard.ts`. Deploy the generated `wall-whiteboard.js` to `/config/hass/www/` (never Git), not the note data. Bump the `extra_module_url` version on upgrades. Initial setup needs an approved HA restart and a browser refresh.
