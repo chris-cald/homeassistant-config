@@ -66,14 +66,6 @@ influxdb:
 
 wake_on_lan:
 
-# To support the custom weather card
-weather:
-- platform: darksky
-  api_key: !secret darksky_password
-- platform: darksky
-  api_key: !secret darksky_password
-  mode: daily
-
 group: !include groups.yaml
 automation: !include automations.yaml
 automation 2: !include_dir_merge_list automations/
@@ -104,12 +96,3 @@ alexa: !include alexa.yaml
 
 # webostv: !include webostv.yaml
 python_script:
-openid:
-  client_id: !secret openid_client_id
-  client_secret: !secret openid_client_secret
-  configure_url: "https://auth.calan.co/application/o/home-assistant/.well-known/openid-configuration"
-  username_field: "preferred_username"
-  scope: "openid profile email"
-  block_login: false
-  openid_text: "Login with OpenID / OAuth2"
-  create_user: true
