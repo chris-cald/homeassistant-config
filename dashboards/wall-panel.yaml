@@ -1,0 +1,189 @@
+title: Wall Panel
+# Map these after configuring the integrations in Settings > Devices & services:
+#   calendar.icloud_family          Apple iCloud calendar
+#   todo.icloud_reminders           Apple iCloud Reminders list
+#   sensor.waste_collection_schedule Waste Collection Schedule sensor
+# This dashboard is for a Family Room tablet; change the room entities if it moves.
+
+views:
+  - title: Home
+    path: home
+    icon: mdi:home
+    type: sections
+    max_columns: 3
+    dense_section_placement: true
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Today
+            heading_style: title
+          - type: calendar
+            initial_view: listWeek
+            entities:
+              - calendar.icloud_family
+          - type: todo-list
+            entity: todo.icloud_reminders
+            title: Reminders
+            hide_completed: true
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Home
+            heading_style: title
+          - type: weather-forecast
+            entity: weather.dark_sky
+            forecast_type: daily
+            forecast_slots: 3
+          - type: tile
+            entity: sensor.waste_collection_schedule
+            name: Next collection
+            icon: mdi:trash-can-outline
+            tap_action:
+              action: more-info
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Family Room
+            heading_style: title
+          - type: grid
+            columns: 2
+            square: false
+            cards:
+              - type: tile
+                entity: light.family_room_group
+                name: Lights
+                tap_action:
+                  action: toggle
+                hold_action:
+                  action: navigate
+                  navigation_path: /wall-panel/lights
+              - type: tile
+                entity: climate.downstairs
+                name: Temperature
+                tap_action:
+                  action: navigate
+                  navigation_path: /wall-panel/room
+              - type: tile
+                entity: alarm_control_panel.home
+                name: Alarm
+                tap_action:
+                  action: navigate
+                  navigation_path: /wall-panel/security
+              - type: tile
+                entity: script.1594508840105
+                name: Away
+                icon: mdi:exit-run
+                tap_action:
+                  action: call-service
+                  service: script.turn_on
+                  target:
+                    entity_id: script.1594508840105
+          - type: media-control
+            entity: media_player.family_room
+          - type: tile
+            entity: input_text.wall_panel_note
+            name: Whiteboard
+            icon: mdi:note-text-outline
+            state_content: state
+            tap_action:
+              action: navigate
+              navigation_path: /wall-panel/notes
+
+  - title: Whiteboard
+    path: notes
+    subview: true
+    type: sections
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Whiteboard
+            heading_style: title
+          - type: markdown
+            content: >-
+              {% set note = states('input_text.wall_panel_note') %}
+              {{ 'Tap Edit note to add one.' if note in ['unknown', 'unavailable', ''] else note }}
+          - type: tile
+            entity: input_text.wall_panel_note
+            name: Edit note
+            icon: mdi:pencil
+            tap_action:
+              action: more-info
+
+  - title: Room
+    path: room
+    subview: true
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Family Room
+            heading_style: title
+          - type: light
+            entity: light.family_room_group
+            name: Family Room Lights
+          - type: thermostat
+            entity: climate.downstairs
+            name: Downstairs
+      - type: grid
+        cards:
+          - type: heading
+            heading: Media
+            heading_style: title
+          - type: media-control
+            entity: media_player.family_room
+
+  - title: Lights
+    path: lights
+    subview: true
+    type: sections
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Whole Home Lighting
+            heading_style: title
+          - type: grid
+            columns: 2
+            square: false
+            cards:
+              - type: tile
+                entity: light.first_floor
+                name: First Floor
+              - type: tile
+                entity: light.second_floor
+                name: Second Floor
+              - type: tile
+                entity: light.third_floor
+                name: Third Floor
+              - type: tile
+                entity: light.exterior_security_group
+                name: Exterior Security
+
+  - title: Security
+    path: security
+    subview: true
+    type: sections
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Security
+            heading_style: title
+          - type: alarm-panel
+            entity: alarm_control_panel.home
+            name: Home Alarm
+          - type: tile
+            entity: script.1594507915785
+            name: Goodnight
+            icon: mdi:weather-night
+            tap_action:
+              action: call-service
+              service: script.turn_on
+              target:
+                entity_id: script.1594507915785

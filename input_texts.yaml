@@ -1,0 +1,4 @@
+wall_panel_note:
+  name: Wall panel note
+  icon: mdi:note-text-outline
+  max: 255
