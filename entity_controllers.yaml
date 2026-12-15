@@ -1,0 +1,109 @@
+#kitchen_motion_light:
+#  state_strings_on:
+#  - Normal
+#  - normal
+#  state_strings_off:
+#  - Violated
+#  - violated
+#  sensor: 
+#  - sensor.kitchen_motion
+#  - sensor.kitchen_occupancy
+#  entity: light.kitchen_main_lights
+#  delay: 300
+#  overrides:
+#  - input_number.kitchen_manual_override
+family_room_motion_light:
+  state_strings_on:
+  - Normal
+  - normal
+  state_strings_off:
+  - Violated
+  - violated
+  sensor: 
+  - sensor.family_room_motion
+  - sensor.family_room_occupancy
+  entity: light.family_room
+  delay: 300
+  backoff_factor: 1.1
+  backoff_max: 3600
+  overrides:
+  - input_boolean.movie_time
+  start_time: sunset - 01:00:00               # required
+  end_time: sunrise + 01:00:00                # required
+  service_data:
+    brightness: 90
+    transition: 30
+kitchen_motion_light:
+  state_strings_on:
+  - Normal
+  - normal
+  state_strings_off:
+  - Violated
+  - violated
+  sensor: 
+  - sensor.kitchen_motion
+  - sensor.kitchen_occupancy
+  entity: light.kitchen
+  delay: 300
+  backoff_factor: 1.1
+  backoff_max: 3600
+  start_time: sunset - 01:00:00               # required
+  end_time: sunrise + 01:00:00                # required
+  service_data:
+    brightness: 90
+    transition: 30
+dining_room_motion_light:
+  state_strings_on:
+  - Normal
+  - normal
+  state_strings_off:
+  - Violated
+  - violated
+  sensor: 
+  - sensor.dining_room_motion
+  - binary_sensor.downstairs_occupancy
+  entity: light.dining_room_chandelier
+  delay: 300
+  backoff_factor: 1.1
+  backoff_max: 3600
+  start_time: sunset - 01:00:00               # required
+  end_time: sunrise + 01:00:00                # required
+  service_data:
+    brightness: 90
+    transition: 30
+foyer_motion_light:
+  state_strings_on:
+  - Normal
+  - normal
+  state_strings_off:
+  - Violated
+  - violated
+  sensor: 
+  - sensor.foyer_motion
+  entity: light.foyer_chandelier
+  delay: 60
+  backoff_factor: 1.1
+  backoff_max: 3600
+  start_time: sunset - 01:00:00               # required
+  end_time: sunrise + 01:00:00                # required
+  service_data:
+    brightness: 90
+    transition: 30
+upstairs_motion_light:
+  state_strings_on:
+  - Normal
+  - normal
+  state_strings_off:
+  - Violated
+  - violated
+  sensor: 
+  - sensor.upstairs_motion
+  entity: light.second_floor_landing_sconce
+  delay: 60
+  backoff_factor: 1.1
+  backoff_max: 3600
+  start_time: sunset - 01:00:00               # required
+  end_time: sunrise + 01:00:00                # required
+  service_data:
+    brightness: 90
+    transition: 30

@@ -1,0 +1,23 @@
+kitchen_config:
+  homeassistant:
+    customize:
+      binary_sensor.kitchen_occupancy:
+        friendly_name: Kitchen
+      light.kitchen_group:
+        friendly_name: Kitchen
+        icon: mdi:food
+      light.kitchen_island_pendants:
+        icon: mdi:ceiling-light
+      light.kitchen_task_lights:
+        icon: mdi:wall-sconce-flat
+  light:
+    - platform: switch
+      name: Kitchen Island Pendants
+      entity_id: switch.kitchen_island_pendants
+    - platform: group
+      name: Kitchen Group
+      entities:
+      - light.kitchen_chandelier
+      - light.kitchen_recessed
+      - light.kitchen_task_lights
+      - light.kitchen_island_pendants

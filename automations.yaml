@@ -1,103 +1,821 @@
-- id: automation_theme_light_sun_dawn
-  alias: Set Lighting to Dusk/Dawn
+- id: '1560695885121'
+  alias: 'light: Fade On/Off Outside Lights'
   trigger:
-  - above: '3'
-    below: '10'
-    entity_id: sun.sun
-    platform: numeric_state
-    value_template: '{{ state.attributes.elevation }}'
+  - entity_id: sun.sun
+    platform: state
+  condition: []
   action:
-  - data:
-      entity_id: input_select.current_light_profile
-      option: dawn_dusk
-    service: input_select.select_option
-- id: automation_theme_light_sun_candlelight
-  alias: Set Lighting to Candlelight
+  - service: homeassistant.turn_on
+    data_template:
+      entity_id: group.exterior
+      brightness_pct: "{% set b = state_attr( 'sun.sun', 'elevation' ) | float * -5.56
+        %} \n{% if b > 100 %} \n  100 \n{% elif b < 0 %} \n  0 \n{% else %} \n  {{
+        b }} \n{% endif %}"
+      transition: 1
+  mode: single
+- id: '1563335041121'
+  alias: Request Current Location
   trigger:
-  - below: '-10'
-    entity_id: sun.sun
-    platform: numeric_state
-    value_template: '{{ state.attributes.elevation }}'
+  - event: start
+    platform: homeassistant
+  condition: []
   action:
+  - service: notify.mobile_app_iphone_13
+    data: {}
   - data:
-      entity_id: input_select.current_light_profile
-      option: candlelight
-    service: input_select.select_option
-- id: automation_theme_light_sun_incandescent
-  alias: Set Lighting to Incandescent
+      message: request_location_update
+    service: notify.mobile_app_melanies_iphone
+- id: '1571686417383'
+  alias: Auto Open Garage
+  description: Open the garage if the M3 is detected
   trigger:
-  - above: '-10'
-    below: '-3'
-    entity_id: sun.sun
-    platform: numeric_state
-    value_template: '{{ state.attributes.elevation }}'
+  - device_id: 7a6c7275119541119a3ba9c7974415e0
+    domain: binary_sensor
+    entity_id: binary_sensor.m3
+    platform: device
+    type: turned_on
+  condition: []
   action:
-  - data:
-      entity_id: input_select.current_light_profile
-      option: incandescent
-    service: input_select.select_option
-- id: automation_theme_light_sun_sunrise
-  alias: Set Lighting to Sunrise/Sunset
+  - alias: ''
+    data:
+      entity_id: cover.garage
+    service: cover.open_cover
+- id: '1571686418289'
+  alias: Auto Close Garage
+  description: ''
   trigger:
-  - above: '-3'
-    below: '3'
-    entity_id: sun.sun
-    platform: numeric_state
-    value_template: '{{ state.attributes.elevation }}'
+  - device_id: b20bfe1785b741e4baeaf28111259ec2
+    domain: binary_sensor
+    entity_id: binary_sensor.garage_m3_ble_presence
+    for:
+      hours: 0
+      minutes: 1
+      seconds: 0
+    platform: device
+    type: turned_off
+  condition: []
   action:
-  - data:
-      entity_id: input_select.current_light_profile
-      option: sunrise_sunset
-    service: input_select.select_option
-- id: automation_theme_light_sun_dawn
-  alias: Set Lighting to Dusk/Dawn
+  - alias: ''
+    data:
+      entity_id: cover.garage
+    service: cover.close_cover
+- id: '1595470239460'
+  alias: 'frontend: Set Media Icon'
+  description: ''
   trigger:
-  - above: '3'
-    below: '10'
-    entity_id: sun.sun
-    platform: numeric_state
-    value_template: '{{ state.attributes.elevation }}'
-  action:
-  - data:
-      entity_id: input_select.current_light_profile
-      option: dawn_dusk
-    service: input_select.select_option
-- id: automation_theme_light_sun_sunny
-  alias: Set Lighting to Sunny
-  trigger:
-  - above: '10'
-    entity_id: sun.sun
-    platform: numeric_state
-    value_template: '{{ state.attributes.elevation }}'
-  action:
-  - data:
-      entity_id: input_select.current_light_profile
-      option: sunny_noon
-    service: input_select.select_option
-- id: set_active_light_profile
-  alias: Set Active Lights to New Profile
-  trigger:
-  - entity_id: input_select.current_light_profile
+  - entity_id: media_player.family_room
     platform: state
   condition: []
   action:
   - data_template:
-      entity_id: '{{ states.light | selectattr("state", "equalto", "on") | map(attribute="entity_id") | join(", ") }}'
-      profile: '{{ states.input_select.current_light_profile.state }}'
-      transition: 120
-    service: light.turn_on
-- id: '1535944998290'
-  alias: Set New Light to Active Profile
+      attribute: icon
+      entity_id: media_player.family_room
+      value: '{% if state_attr(''media_player.family_room'', ''active_child'') !=
+        None and state_attr(state_attr(''media_player.family_room'', ''active_child''),
+        ''icon'') != None %} {{ state_attr(state_attr(''media_player.family_room'',
+        ''active_child''), ''icon'') }} {% else %} mdi:tv {% endif %}
+
+        '
+    service: customizer.set_attribute
+  mode: single
+- id: '1595565235534'
+  alias: 'frontend: Toggle Movie Time'
+  description: ''
   trigger:
-  - platform: template
-    value_template: '{{ states.light | selectattr("state", "equalto", "on") }}'
+  - entity_id: media_player.family_room
+    platform: state
+  condition: []
+  action:
+  - data_template:
+      entity_id: scene.movie_{% if is_state('media_player.family_room', 'playing')
+        %}playing{% else %}suspended{% endif %}
+    service: scene.turn_on
+  mode: single
+- id: '1607483455588'
+  alias: 'water: Manage Smart Valve for Irrigation System'
+  description: ''
+  trigger:
+  - platform: device
+    type: turned_on
+    device_id: 38a3af66f8a5d3c9258c22704e6ffe0f
+    entity_id: switch.yard_flex_daily_schedule
+    domain: switch
+    for:
+      hours: 0
+      minutes: 0
+      seconds: 10
+      milliseconds: 0
+    id: yard
+  - platform: device
+    type: turned_on
+    device_id: 38a3af66f8a5d3c9258c22704e6ffe0f
+    entity_id: switch.flower_bed_flex_daily_schedule
+    domain: switch
+    id: flowers
+    for:
+      hours: 0
+      minutes: 0
+      seconds: 10
+      milliseconds: 0
+  condition: []
+  action:
+  - service: flo.set_sleep_mode
+    data:
+      sleep_minutes: '1440'
+      revert_to_mode: home
+    target:
+      entity_id: switch.shutoff_valve
+  - wait_for_trigger:
+    - platform: device
+      type: turned_off
+      device_id: 38a3af66f8a5d3c9258c22704e6ffe0f
+      entity_id: switch.yard_flex_daily_schedule
+      domain: switch
+      for:
+        hours: 0
+        minutes: 0
+        seconds: 10
+        milliseconds: 0
+    - platform: device
+      type: turned_off
+      device_id: 38a3af66f8a5d3c9258c22704e6ffe0f
+      entity_id: switch.flower_bed_flex_daily_schedule
+      domain: switch
+      for:
+        hours: 0
+        minutes: 0
+        seconds: 10
+        milliseconds: 0
+  - service: flo.set_home_mode
+    data: {}
+    entity_id: switch.shutoff_valve
+  mode: single
+- id: '1609293967053'
+  alias: 'media_player: Family Room Volume Limit'
+  description: ''
+  use_blueprint:
+    path: N1c093/media-player-volume-limit.yaml
+    input:
+      default_volume: 0.65
+      media_player: media_player.family_room
+      volume_limit: 0.65
+- id: '1609384847419'
+  alias: 'light: Family Room Fade On Lights'
+  description: ''
+  trigger:
+  - platform: event
+    event_type: time_changed
+  condition:
+  - condition: numeric_state
+    entity_id: media_player.family_room
+    value_template: '{{ state_attr(''media_player.family_room'', ''media_duration'')
+      | float - state_attr(''media_player.family_room'', ''media_position'') | float
+      + as_timestamp(now()) - as_timestamp(state_attr(''media_player.family_room'',
+      ''media_position_updated_at'') | float ) }}'
+    below: '150'
+  - condition: state
+    entity_id: media_player.family_room
+    state: video
+    attribute: media_content_type
+  - condition: state
+    entity_id: media_player.family_room
+    state: playing
+  action:
+  - service: scene.turn_on
+    data:
+      transition: 30
+    entity_id: scene.movie_ending
+  mode: single
+- id: '1609392004002'
+  alias: 'media_player: Family Room Movie Starting'
+  description: ''
+  trigger:
+  - entity_id: media_player.family_room
+    platform: state
+    to: playing
+  condition:
+  - condition: state
+    entity_id: media_player.family_room
+    state: media_player.family_room_apple_tv
+    attribute: active_child
+  action:
+  - service: input_boolean.turn_on
+    data: {}
+    entity_id: input_boolean.family_room_lights_override
+  - service: light.turn_off
+    data: {}
+    entity_id: light.family_room_group
+  mode: single
+- id: '1610408169513'
+  alias: 'transmission: Remove Complete'
+  description: ''
+  trigger:
+  - platform: state
+    entity_id: sensor.transmission_completed_torrents
+  condition: []
+  action:
+  - repeat:
+      count: '{{ trigger.event.data.to_state.state }}'
+      sequence:
+      - service: system_log.write
+        data:
+          message: '{%- set len=trigger.event.data.to_state.state -%}'
+  mode: single
+- id: '1610594804508'
+  alias: 'vacuum: Notify on Error'
+  description: ''
+  trigger:
+  - platform: state
+    entity_id: vacuum.robby
+    from: Docked
+  condition: []
+  action:
+  - service: notify.mobile_app_iphone_x
+    data_template:
+      title: Problem with Vaccuum
+      message: ''
+      data:
+        subtitle: '{{trigger.event.data.name}}'
+  mode: single
+- id: '1610220350063'
+  alias: 'scene: Add Scene to Selector'
+  description: ''
+  trigger:
+  - platform: event
+    event_type: entity_registry_updated
   condition:
   - condition: template
-    value_template: '{{ is_state(trigger.to_state.entity_id, "on") }}'
+    value_template: '{%- set domain,entity_name= trigger.event.data.entity_id.split(''.'')
+      -%} {%- set prefix,suffix=entity_name.split(''_'') -%} {%- if trigger.event.data.action==''create''
+      and domain==''scene'' -%} true {%- else -%} false {%- endif -%}'
   action:
-  - data: {}
+  - service: input_select.set_options
     data_template:
-      entity_id: '{{ trigger.to_state.entity_id }}'
-      profile: '{{ states.input_select.current_light_profile.state }}'
-      transition: 120
-    service: light.turn_on
+      entity_id: '{%- set scene_id=trigger.event.data.entity_id -%} {%- set selector_id="input_select."+area_id+"_selected_light_scene"
+        -%}'
+  mode: parallel
+  max: 10
+- id: '1610817232249'
+  alias: 'motion: Increase Delay'
+  description: Double the delay duration on motion after more than half of current
+    duration has elapsed
+  trigger:
+  - platform: event
+    event_type: state_changed/motion
+    event_data:
+      state: 'on'
+  condition:
+  - condition: template
+    value_template: '{%- set id=''timer.'' + trigger.event.data.area_id + ''_motion_timer''
+      %} {%- if is_state(id, "idle") %}true{% else %} {%- set finishes_at=as_timestamp(state_attr(id,
+      "finishes_at")) | default(as_timestamp(now())) %} {% set remaining = finishes_at
+      - as_timestamp(now()) %} {%- set duration = state_attr(id, "duration") %} {%-
+      set h,m,s = duration.split(":") %} {%- set duration= h|int * 3600 + m|int *
+      60 + s|int %} {%- if remaining * 2 < duration -%} true {%- else -%} false {%-
+      endif -%} {%- endif %}'
+  action:
+  - service: input_number.set_value
+    data_template:
+      entity_id: input_number.{{trigger.event.data.area_id}}_motion_delay
+      value: '{{ [ states(''input_number.'' + trigger.event.data.area_id + ''_motion_delay'')
+        | int * 2, state_attr(''input_number.'' + trigger.event.data.area_id + ''_motion_delay'',
+        ''max'') | int] | min }}'
+  mode: parallel
+  max: 10
+- id: '1611154273815'
+  alias: 'motion: Reset Delay'
+  description: ''
+  trigger:
+  - platform: event
+    event_type: timer.finished/motion
+  condition: []
+  action:
+  - service: system_log.write
+    data_template:
+      message: '{%- set id=''input_number.'' + trigger.event.data.area_id + ''_motion_delay''
+        %} "Resetting {{id}} to {{ [state_attr(id, ''initial'') | int, state_attr(id,
+        ''min'') | int ] | max }}"
+
+        '
+      level: info
+  - service: input_number.set_value
+    data_template:
+      entity_id: '{{''input_number.'' + trigger.event.data.area_id + ''_motion_delay''}}'
+      value: '{{ [ state_attr(''input_number.'' + trigger.event.data.area_id + ''_motion_delay'',
+        ''initial'') | int, state_attr(''input_number.'' + trigger.event.data.area_id
+        + ''_motion_delay'' , ''min'') | int ] | max }}'
+  mode: parallel
+  max: 10
+- id: '1611173662088'
+  alias: 'motion: Timer Elapsed'
+  description: ''
+  trigger:
+  - platform: event
+    event_type: timer.finished
+  condition: []
+  action:
+  - event: timer.finished/motion
+    event_data_template:
+      entity_id: '{{ trigger.event.data.entity_id }}'
+      area_name: '{{ state_attr(trigger.event.data.entity_id, ''area_name'')|default(trigger.event.data.entity_id.split(''.'')[1].split(''_'')[:-2]|join(''
+        '')|title,true) }}'
+      area_id: '{{ trigger.event.data.entity_id.split(''.'')[1].split(''_'')[:-2]|join(''_'')
+        }}'
+  mode: parallel
+  max: 10
+- id: '1609566495029'
+  alias: 'motion: State Changed'
+  description: ''
+  trigger:
+  - platform: event
+    event_type: state_changed
+    event_data: {}
+  condition:
+  - condition: template
+    value_template: '{{ trigger.event.data.entity_id.startswith("binary_sensor.")
+      and trigger.event.data.new_state.attributes.device_class == "motion"  and not
+      is_state(''input_boolean.'' + trigger.event.data.entity_id.split(''.'')[1].split(''_'')[:-1]|join(''_'')
+      + ''_motion_override'', ''on'') }}'
+  action:
+  - service: system_log.write
+    data_template:
+      message: Motion detected on {{ trigger.event.data.entity_id }}
+      level: info
+  - event: state_changed/motion
+    event_data_template:
+      entity_id: '{{ trigger.event.data.entity_id }}'
+      area_name: '{{ state_attr(trigger.event.data.entity_id, ''area_name'')|default(trigger.event.data.entity_id.split(''.'')[1].split(''_'')[:-1]|join(''
+        '')|title,true) }}'
+      area_id: '{{ trigger.event.data.entity_id.split(''.'')[1].split(''_'')[:-1]|join(''_'')
+        }}'
+      state: '{{ trigger.event.data.new_state.state }}'
+  mode: parallel
+  max: 10
+- id: '1610152898278'
+  alias: 'motion: Turn On Lights'
+  description: ''
+  trigger:
+  - platform: event
+    event_type: state_changed/motion
+    event_data:
+      state: 'on'
+  condition:
+  - condition: template
+    value_template: '{{- is_state(''binary_sensor.'' + trigger.event.data.area_id
+      + ''_lights_override'', ''off'') -}}'
+  action:
+  - service: system_log.write
+    data_template:
+      message: "Motion detected in {{- trigger.event.data.area_name -}}. Turning on
+        light.{{- trigger.event.data.area_id -}}_group.\\n Event Details:\\n\n  {{
+        trigger.event.data -}}"
+      level: info
+  - service: light.turn_on
+    data_template:
+      entity_id:
+      - light.{{trigger.event.data.area_id}}_group
+  mode: single
+- id: '1610177398053'
+  alias: 'motion: Turn Off Lights'
+  description: ''
+  trigger:
+  - platform: event
+    event_type: timer.finished/motion
+  condition:
+  - condition: template
+    value_template: '{{- is_state(''binary_sensor.'' + trigger.event.data.area_id
+      + ''_lights_override'', ''off'') -}}'
+  action:
+  - service: system_log.write
+    data_template:
+      message: No motion detected in {{- trigger.event.data.area_name -}}. Turning
+        off light.{{- trigger.event.data.area_id }}_group.\n Event Details:\n {{-
+        trigger.event.data -}}
+      level: info
+  - service: light.turn_off
+    data_template:
+      entity_id: light.{{trigger.event.data.area_id}}_group
+  mode: parallel
+  max: 10
+- id: '1611204633486'
+  alias: 'media_player: Family Room Movie Stopped'
+  description: ''
+  trigger:
+  - entity_id: media_player.family_room
+    platform: state
+    from: playing
+  condition:
+  - condition: state
+    entity_id: media_player.family_room
+    state: media_player.family_room_apple_tv
+    attribute: active_child
+  action:
+  - service: input_boolean.turn_off
+    data: {}
+    entity_id: input_boolean.family_room_lights_override
+  mode: single
+- id: '1611246790432'
+  alias: 'motion: Apply Light Override'
+  description: ''
+  trigger:
+  - platform: event
+    event_type: state_changed
+    event_data:
+      domain: input_boolean
+  condition:
+  - condition: template
+    value_template: '{{ "_light_override" in trigger.event.data.entity_id }}'
+  action:
+  - event: temp
+    event_data: {}
+  mode: parallel
+  max: 10
+- id: '1611290052042'
+  alias: 'motion: Light State Changed'
+  description: ''
+  trigger:
+  - platform: event
+    event_type: state_changed
+    event_data:
+      domain: light
+  condition:
+  - condition: template
+    value_template: '{{"_group" not in trigger.event.data.entity_id }}'
+  action:
+  - event: state_changed/light
+    event_data_template:
+      entity_id: '{{ trigger.event.data.entity_id }}'
+      area_name: '{{ state_attr(trigger.event.data.entity_id, ''area_name'')|default(trigger.event.data.entity_id.split(''.'')[1].split(''_'')[:-1]|join(''
+        '')|title,true) }}'
+      area_id: '{{ trigger.event.data.entity_id.split(''.'')[1].split(''_'')[:-1]|join(''_'')
+        }}'
+      state: '{{ trigger.event.data.new_state.state }}'
+  mode: single
+- id: '1611610712900'
+  alias: 'motion: Update Light Schedules'
+  description: ''
+  trigger:
+  - platform: time
+    at: 00:00
+  condition: []
+  action:
+  - service: scheduler.edit
+    data_template:
+      entity_id: switch.schedule_dd6a53
+      weekdays:
+      - daily
+      repeat_type: repeat
+      timeslots:
+      - start: 00:00
+        stop: '{{ (as_timestamp(state_attr("sun.sun", "next_dawn")) | timestamp_local).split("
+          ")[1] }}'
+        actions:
+        - service: input_boolean.turn_off
+          entity_id: input_boolean.global_lights_override
+      - start: '{{ (as_timestamp(state_attr("sun.sun", "next_dawn")) | timestamp_local).split("
+          ")[1] }}'
+        stop: '{{ (as_timestamp(state_attr("sun.sun", "next_dusk")) | timestamp_local).split("
+          ")[1] }}'
+        actions:
+        - service: input_boolean.turn_on
+          entity_id: input_boolean.global_lights_override
+      - start: '{{ (as_timestamp(state_attr("sun.sun", "next_dusk")) | timestamp_local).split("
+          ")[1] }}'
+        stop: 00:00
+        actions:
+        - service: input_boolean.turn_off
+          entity_id: input_boolean.global_lights_override
+  mode: single
+- id: '1611704052699'
+  alias: 'motion: Disable Motion Lights at Dawn'
+  description: ''
+  trigger:
+  - platform: sun
+    event: sunrise
+    offset: '-1:00'
+  condition: []
+  action:
+  - service: input_boolean.turn_on
+    entity_id: input_boolean.global_lights_override
+  mode: single
+- id: '1611705451517'
+  alias: 'motion: Enable Motion Lights at Dusk'
+  description: ''
+  trigger:
+  - platform: sun
+    event: sunset
+    offset: '-1:00'
+  condition: []
+  action:
+  - service: input_boolean.turn_off
+    entity_id: input_boolean.global_lights_override
+  mode: single
+- id: '1611723362823'
+  alias: 'motion: Manual Light Change'
+  description: ''
+  trigger:
+  - platform: event
+    event_type: state_changed/light
+  condition: []
+  action:
+  - service: system_log.write
+    data_template:
+      message: input_boolean.{{ trigger.event.data.area_id }}_lights_auto_mode
+  - service: input_boolean.turn_off
+    data_template:
+      entity_id: input_boolean.{{ trigger.event.data.area_id }}_lights_auto_mode
+  mode: single
+- id: '1612059793359'
+  alias: 'media_player: Select Xbox'
+  description: ''
+  trigger:
+  - platform: state
+    to: 'on'
+    entity_id: media_player.xboxone
+    id: Xbox
+  - platform: device
+    type: turned_on
+    device_id: bfba6c30aeeb403cbca856b0298ba792
+    entity_id: remote.family_room
+    domain: remote
+    id: Apple TV
+  condition: []
+  action:
+  - service: script.media_player_family_room_turn_on_tv
+  - service: media_player.select_source
+    data:
+      source: Apple TV
+    target:
+      entity_id: media_player.family_room
+  mode: single
+- id: '1612072179855'
+  alias: 'media_player: Turn Off Family Room'
+  description: ''
+  trigger:
+  - platform: state
+    to: 'off'
+    entity_id: media_player.xboxone
+  condition: []
+  action:
+  - service: system_log.write
+    data:
+      message: xbox turned off!
+      level: debug
+  - service: media_player.turn_off
+    data: {}
+    entity_id: media_player.family_room
+  mode: single
+- id: '1613793208210'
+  alias: 'motion: Reset Motion Timer'
+  description: ''
+  trigger:
+  - platform: event
+    event_type: state_changed/motion
+    event_data:
+      state: 'on'
+  condition: []
+  action:
+  - service: timer.start
+    data_template:
+      entity_id: timer.{{trigger.event.data.area_id}}_motion_timer
+      duration: '{{states(''input_number.'' + trigger.event.data.area_id + ''_motion_delay'')|int
+        * 60}}'
+  mode: parallel
+  max: 10
+- id: '1619501829738'
+  alias: 'motion: Driveway Lights'
+  description: ''
+  trigger:
+  - platform: state
+    entity_id: camera.south_overview
+  condition: []
+  action:
+  - choose:
+    - conditions:
+      - condition: state
+        entity_id: camera.south_overview
+        state: recording
+      - condition: state
+        entity_id: sun.sun
+        state: below_horizon
+      sequence:
+      - service: light.turn_on
+        target:
+          entity_id: light.exterior_driveway_lights
+    default:
+    - wait_template: ''
+      timeout: '15'
+      continue_on_timeout: true
+    - service: light.turn_off
+      target:
+        entity_id: light.exterior_driveway_lights
+  mode: single
+- id: '1621702394411'
+  alias: Sleep Water Shutoff
+  description: ''
+  trigger:
+  - platform: time
+    at: '1:45'
+  condition: []
+  action:
+  - service: flo.set_sleep_mode
+    data:
+      entity_id: switch.shutoff_valve
+  - wait_template: ''
+    continue_on_timeout: true
+    timeout: '4:00'
+  - service: flo.set_home_mode
+    data:
+      entity_id: switch.shutoff_valve
+  mode: single
+- id: '1631980045264'
+  alias: 'zwave: Ping dead zwave node'
+  description: ''
+  trigger:
+  - platform: state
+    to: unavailable
+    entity_id: switch.exterior_landscape_lights
+  condition: []
+  action:
+  - service: zwave_js.ping
+    target:
+      device_id: ca731d5b8059953b82b06182033f4e27
+  mode: single
+- id: '1669249848850'
+  alias: Unlock Front Door
+  description: ''
+  trigger:
+  - platform: webhook
+    webhook_id: -6MW-oBgOUP3i42F4YdXIMpW_
+    allowed_methods:
+    - POST
+    - PUT
+    local_only: true
+  condition: []
+  action:
+  - device_id: c3e32fd65dba7d1e12120cf2e4589e18
+    domain: lock
+    entity_id: lock.front_door_lock
+    type: unlock
+  mode: single
+- id: '1669760499538'
+  alias: 'light: Control Exterior Lighting'
+  description: ''
+  trigger:
+  - entity_id: sun.sun
+    platform: state
+  condition:
+  - condition: or
+    conditions:
+    - condition: and
+      conditions:
+      - condition: numeric_state
+        entity_id: sun.sun
+        attribute: elevation
+        below: 3
+      - condition: state
+        entity_id: light.exterior_decor_group
+        state: 'off'
+    - condition: and
+      conditions:
+      - condition: numeric_state
+        entity_id: sun.sun
+        attribute: elevation
+        above: 3
+      - condition: state
+        entity_id: light.exterior_decor_group
+        state: 'on'
+  action:
+  - entity_id: light.exterior_decor_group
+    service_template: light.turn_{% if state_attr("sun.sun", "elevation") <= 3 %}on{%
+      else %}off{% endif %}
+    enabled: false
+  - if:
+    - condition: numeric_state
+      entity_id: sun.sun
+      attribute: elevation
+      above: 3
+    then:
+    - service: light.turn_off
+      data: {}
+      target:
+        area_id: a2d6ccfc601a494cb45aa12bab9a1423
+        entity_id: light.exterior_decor_group
+    else:
+    - service: light.turn_on
+      data: {}
+      target:
+        entity_id:
+        - light.exterior_decor_group
+        - light.front_path_outlets
+  mode: single
+- id: '1672211151827'
+  alias: Front doorbell chime notification
+  description: ''
+  trigger:
+  - platform: event
+    event_type: doorbird_front-doorbell_doorbell
+  condition: []
+  action:
+  - service: notify.mobile_app_iphone_13
+    data:
+      message: 'Front doorbell chimed '
+      title: Doorbell
+  mode: single
+- id: '1672901259352'
+  alias: Notify on CCTV Motion
+  description: ''
+  trigger:
+  - platform: mqtt
+    topic: BlueIris/+/status
+    variables:
+      topic_name: '{{ trigger.topic.split(''/'')[1] }}'
+      cam_name: '{{ trigger.payload_json.name  }}'
+      cam_id: '{{ trigger.payload_json.camera }}'
+      img_time: '{{ trigger.payload_json.time    }}'
+      bi_dbid: '{{  trigger.payload_json.dbid    }}'
+      bi_clip: '{{  trigger.payload_json.clipid  }}'
+      ai_memo: '{{  trigger.payload_json.memo    }}'
+      bi_type: '{{  trigger.payload_json.type    }}'
+      bi_trigger: '{{  trigger.payload_json.trigger }}'
+    value_template: '{{ value_json.trigger }}'
+    payload: 'ON'
+  condition: []
+  action:
+  - service: notify.mobile_app_iphone_13
+    data:
+      title: Camera Activity
+      message: Activity on {{ cam_name }}
+      data:
+        entity_id: camera.argyle_{{ cam_name | replace(' ', '_') }}
+        url: https://nvr.calan.co/ui3.htm?maximize=1&tab=alerts&cam={{ cam_id }}&rec={{
+          bi_clip }}
+        clickAction: https://nvr.calan.co/ui3.htm?maximize=1&tab=alerts&cam={{ cam_id
+          }}&rec={{ bi_clip }}
+  mode: parallel
+  max: 10
+- id: '1731189679641'
+  alias: Lock Kia
+  description: ''
+  triggers:
+  - trigger: time
+    at: 00:00:00
+  conditions:
+  - condition: zone
+    entity_id: device_tracker.my_ev9_location
+    zone: zone.home
+  - condition: not
+    conditions:
+    - condition: state
+      entity_id: lock.my_ev9_door_lock
+      state: locked
+  actions:
+  - action: lock.lock
+    metadata: {}
+    data: {}
+    target:
+      entity_id:
+      - lock.my_ev9_door_lock
+  - action: notify.mobile_app_iphone_13
+    metadata: {}
+    data:
+      message: Kia was left unlocked. Automatically locked at midnight.
+  mode: single
+- id: '1738528406118'
+  alias: 'Pre condition Kia '
+  description: ''
+  triggers:
+  - trigger: conversation
+    command: Warm up kia
+  conditions: []
+  actions:
+  - action: kia_uvo.start_climate
+    data:
+      climate: true
+      defrost: false
+      heating: '3'
+      device_id: 7a1cbc012f3170c68d12a2d8bb1624e5
+      duration: 5
+      flseat: '8'
+      temperature: 70
+  mode: single
+- id: '1738529067321'
+  alias: Start Kia Climate
+  description: ''
+  triggers:
+  - event_data:
+      actionID: 433AD9CC-5A2E-49C5-B04A-64D5A1F88A87
+    event_type: ios.action_fired
+    trigger: event
+  conditions: []
+  actions:
+  - action: kia_uvo.start_climate
+    data:
+      duration: 10
+      climate: true
+      defrost: false
+      heating: '3'
+      device_id: 7a1cbc012f3170c68d12a2d8bb1624e5
+      temperature: 70
+      flseat: '8'
+  mode: single

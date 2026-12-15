@@ -1,0 +1,47 @@
+game_room_motion_config:
+  homeassistant:
+    customize:
+      binary_sensor.game_room_occupancy:
+        friendly_name: Game Room
+      light.game_room_group:
+        friendly_name: Game Room
+        icon: mdi:microsoft-xbox-controller
+  timer:
+    game_room_motion_timer:
+      duration: '00:01:00'
+      icon: mdi:clock-start
+  input_boolean:
+    game_room_motion_override:
+      name: Game Room Motion Override
+      icon: mdi:bell-cancel
+    game_room_lights_override:
+      name: Game Room Lights Override
+      icon: mdi:cancel
+  input_number:
+    game_room_motion_delay:
+      name: Game Room Motion Delay
+      min: 1
+      max: 60
+      step: 1 
+  light:
+    - platform: switch
+      name: Game Room Chandelier
+      entity_id: switch.game_room_chandelier
+    - platform: group
+      name: Game Room Group
+      entities:
+      - light.game_room_chandelier
+  binary_sensor:
+  - platform: template
+    sensors:
+      game_room_motion:
+        unique_id: game_room_motion_binary_sensor
+        device_class: motion
+        friendly_name: "Game Room Motion Switch"
+        value_template: "{{ is_state('sensor.game_room_motion', 'Violated') }}"
+  - platform: template
+    sensors:
+      game_room_lights_override:
+        friendly_name: "Override Motion Lights"
+        value_template: >-
+          {{  states('binary_sensor.global_lights_override') or states('input_boolean.game_room_lights_override') }}

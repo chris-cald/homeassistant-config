@@ -1,0 +1,96 @@
+- platform: template
+  sensors:
+    test_binary_sensor_1:
+      unique_id: test_binary_sensor_1
+      device_class: motion
+      friendly_name: "Test Binary Sensor"
+      value_template: "{{ states('input_boolean.test_bool_input') }}"
+    sprinklers:
+      value_template: >
+       {% set sensors = [
+          states.switch.back_oak_3,
+          states.switch.behind_garage_4,
+          states.switch.front_left_yard_8,
+          states.switch.front_right_yard_9,
+          states.switch.garage_side_yard_3,
+          states.switch.greenway_wall,
+          states.switch.left_side_yard_3,
+          states.switch.left_triangle_yard_5,
+          states.switch.northway_greenway_wall_7,
+          states.switch.northway_wall_4,
+          states.switch.patio_yard_3,
+          states.switch.playset_area_5,
+          states.switch.right_side_yard_9] %}
+          {{ sensors | selectattr('state','eq','on') | list | count > 0 }}
+
+- platform: bayesian
+  name: In Bed
+  prior: .33 # 33% chance that we are in bed (8 hrs out of 24hrs)
+  probability_threshold: 0.85
+  observations:
+    # We are in bed -> vey likely at least one household member is at home
+    - entity_id: group.household
+      platform: state
+      to_state: home
+      prob_given_true: 0.99 # 99% chance that if we are in bed we are at home
+      prob_given_false: 0.7 # 70% chance that if we are not in bed we are at home
+    # we are in bed -> likely alarm will be set
+    - entity_id: alarm_control_panel.home_alarm
+      platform: state
+      to_state: armed_away
+      prob_given_true: 0.9 # 90% chance that if we are in bed alarm is armed
+      prob_given_false: 0.5 # 50% chance that if we are not in bed alarm is armed
+    # we are in bed -> vey likely no motion is detected
+    - entity_id: binary_sensor.motion_detected
+      platform: state
+      to_state: 'off'
+      prob_given_true: 0.9 # 90% chance that if we are in bed no motion is detected
+      prob_given_false: 0.7 # 70% chance that if we are not in bed no motion is detected
+    # we are in bed -> very likely it is night time
+    - entity_id: binary_sensor.night
+      platform: state
+      to_state: 'on'
+      prob_given_true: 0.9 # 90% chance that if we are in bed it is night
+      prob_given_false: 0.5 # 50% chance that if we are not in bed it is night
+    # we are in bed -> likely that master bedroom light is off
+    - entity_id: light.master_bedroom
+      platform: state
+      to_state: 'off'
+      prob_given_true: 0.9 # 90% chance that if we are in bed, the light is off
+      prob_given_false: 0.7 # 70% chance that if we are not in bed the light is off
+
+- platform: bayesian
+  name: Somebody home
+  prior: 0.6  # 60% chance that somebody is at home at any given moment
+  probability_threshold: 0.85
+  observations:
+    # Somebody at home -> Very likely at least one household member is at home
+    - entity_id: group.household
+      platform: state
+      to_state: home
+      prob_given_true: 0.99
+      prob_given_false: 0.01
+    # Somebody at home -> Likely alarm is disarmed
+    - entity_id: alarm_control_panel.home_alarm
+      platform: state
+      to_state: disarmed
+      prob_given_true: 0.7
+      prob_given_false: 0.3
+    # Somebody at home -> likely that at least one indoor light is turned on
+    - entity_id: group.indoor_lights
+      platform: state
+      to_state: 'on'
+      prob_given_true: 0.7
+      prob_given_false: 0.3
+    # Somebody at home -> Very Likely motion will be detected
+    - entity_id: binary_sensor.motion_detected
+      platform: state
+      to_state: 'on'
+      prob_given_true: 0.8
+      prob_given_false: 0.01
+    # Somebody at home -> Very likely occupancy will detected
+    - entity_id: group.occupancy_sensors
+      platform: state
+      to_state: 'on'
+      prob_given_true: 0.8
+      prob_given_false: 0.01

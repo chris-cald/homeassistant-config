@@ -1,0 +1,40 @@
+- platform: group
+  name: First Floor
+  entities:
+  - light.dining_room_group
+  - light.kitchen_group
+  - light.family_room_group
+  - light.foyer_group
+  - light.living_room_group
+  - light.sun_room_group
+  - light.game_room_group
+- platform: group
+  name: Second Floor
+  entities:
+  - light.boys_bedroom_chandelier
+  - light.miles_bedroom_chandelier
+  - light.sydney_bedroom_chandelier
+  - light.second_floor_landing_sconce
+  - light.upstairs_hall_sconces
+  - light.second_floor_landing_chandelier
+  - light.master_bedroom_fan
+  - light.master_bedroom_table_lamp
+- platform: template
+  lights:
+    second_floor_lights:
+      friendly_name: "Second Floor Lights"
+      level_template: "{{ state_attr('light.second_floor', 'level') }}"
+      value_template: "{{ is_state('light.second_floor', 'on') }}"
+      turn_on:
+        service: script.second_floor_lights_on
+      turn_off:
+        service: script.second_floor_lights_off
+      set_level:
+        service: script.second_floor_lights_level
+        data:
+          brightness: "{{ brightness }}"
+- platform: group
+  name: Third Floor
+  entities:
+  - light.third_floor_chandelier
+  - light.secret_hideout

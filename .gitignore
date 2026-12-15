@@ -1,8 +1,28 @@
+# Track declarative Home Assistant configuration, not generated runtime state.
 *
-!*.yaml
-!scenes
-!.gitignore
-!.travis.yml
-secrets.yaml
-known_devices.yaml
-entity_registry.yaml
+!/.gitignore
+!/.gitmodules
+!/README.md
+!/**/
+!/**/*.yaml
+!/**/*.yml
+
+# Secrets stay on the host and in encrypted backups only.
+/secrets.yaml
+
+# Installed integrations and frontend assets are restored by Home Assistant/HACS.
+/custom_components/
+/www/
+/pyatv/
+
+# Runtime state and local tooling.
+/.storage/
+/.cloud/
+/.cache/
+/.config/
+/.local/
+/deps/
+*.db*
+*.log*
+*.lock
+._*

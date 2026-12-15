@@ -1,1 +1,196 @@
-
+'1569538333207':
+  alias: Open Gate
+  sequence:
+  - device_id: 7a6c7275119541119a3ba9c7974415e0
+    domain: switch
+    entity_id: switch.gate_open_switch
+    type: turn_on
+'1569538479720':
+  alias: Close Gate
+  sequence:
+  - device_id: 7a6c7275119541119a3ba9c7974415e0
+    domain: switch
+    entity_id: switch.gate_open_switch
+    type: turn_off
+'1570577171953':
+  alias: Close Garage Door
+  sequence:
+  - alias: ''
+    data:
+      entity_id: cover.garage
+    service: cover.close_cover
+'1570644433390':
+  alias: Open Garage Door
+  sequence:
+  - alias: ''
+    data:
+      entity_id: cover.garage
+    service: cover.open_cover
+'1594507915785':
+  alias: Goodnight
+  sequence:
+  - data: {}
+    entity_id: script.1594508998916
+    service: script.turn_on
+  - data:
+      code: 1158
+    entity_id: alarm_control_panel.home
+    service: alarm_control_panel.alarm_arm_night
+  - data: {}
+    entity_id: script.1570577171953
+    service: script.turn_on
+  mode: single
+  icon: mdi:moon-waxing-crescent
+'1594508840105':
+  alias: Goodbye
+  sequence:
+  - data:
+      code: 1158
+    entity_id: alarm_control_panel.first_floor
+    service: alarm_control_panel.alarm_arm_away
+  - data: {}
+    entity_id: script.1594508998916
+    service: script.turn_on
+'1594508998916':
+  alias: Turn Off Indoor Lights
+  sequence:
+  - data: {}
+    entity_id: all
+    service: light.turn_off
+turn_apple_tv_off:
+  alias: Turn Apple TV Off
+  sequence:
+  - condition: not
+    conditions:
+    - condition: state
+      entity_id: media_player.family_room_apple_tv
+      state: 'off'
+  - type: turn_off
+    device_id: bfba6c30aeeb403cbca856b0298ba792
+    entity_id: remote.family_room
+    domain: remote
+  - service: remote.send_command
+    data:
+      command: home_hold
+    target:
+      entity_id: remote.family_room_apple_tv
+  - delay:
+      hours: 0
+      minutes: 0
+      seconds: 0
+      milliseconds: 10
+  - service: remote.send_command
+    data:
+      command: select
+    target:
+      entity_id: remote.family_room_apple_tv
+  mode: single
+  icon: mdi:apple
+turn_apple_tv_on:
+  alias: Turn Apple TV On
+  sequence:
+  - condition: or
+    conditions:
+    - condition: state
+      entity_id: media_player.family_room_apple_tv
+      state: 'off'
+    - condition: state
+      entity_id: media_player.family_room_apple_tv
+      state: idle
+  - type: turn_on
+    device_id: bfba6c30aeeb403cbca856b0298ba792
+    entity_id: remote.family_room
+    domain: remote
+  - service: remote.send_command
+    data:
+      command: wakeup
+    target:
+      entity_id: remote.family_room_apple_tv
+  mode: single
+  icon: mdi:apple
+second_floor_lights_on:
+  alias: Second Floor Lights On
+  sequence:
+  - scene: scene.second_floor_lights_on
+  mode: single
+second_floor_lights_off:
+  alias: Second Floor Lights Off
+  sequence:
+  - scene: scene.second_floor_lights_off
+  mode: single
+remove_completed_torrents:
+  alias: Remove Completed Torrents
+  sequence:
+  - repeat:
+      count: '{{ state_attr("sensor.transmission_completed_torrents", "torrent_info")|list|count}}'
+      sequence:
+      - service: transmission.remove_torrent
+        data_template:
+          name: Transmission
+          id: '{%- set tors=state_attr("sensor.transmission_completed_torrents","torrent_info").values()
+            | list -%} {%- set len = tors | count -%} {%- set tor = tors[len - repeat.index]
+            -%}  {{ tor.id | int }}'
+  mode: single
+  icon: hass:bookmark
+auto_light_test:
+  alias: auto light test
+  sequence:
+  - service: input_boolean.turn_on
+    data: {}
+    entity_id: input_boolean.kitchen_lights_auto_mode
+  - service: light.turn_on
+    data: {}
+    entity_id: light.kitchen_group_auto
+  - delay: '5'
+  - service: light.turn_off
+    data: {}
+    entity_id: light.kitchen_group_auto
+  - delay: '5'
+  - service: light.turn_on
+    data: {}
+    entity_id: light.kitchen_group
+  - delay: '5'
+  - service: light.turn_off
+    data: {}
+    entity_id: light.kitchen_group_auto
+  - service: input_boolean.turn_on
+    data: {}
+    entity_id: input_boolean.kitchen_lights_auto_mode
+  - delay: '5'
+  - service: light.turn_off
+    data: {}
+    entity_id: light.kitchen_group_auto
+  mode: single
+media_player_family_room_turn_on_tv:
+  alias: 'media_player: Family Room Turn On TV'
+  description: Turns on specified media player and sets to input
+  fields:
+    source_name:
+      description: Name of the source
+      example: Apple TV
+  sequence:
+  - service: webostv.command
+    data:
+      command: system/turnOn
+    entity_id: media_player.family_room_lg_tv
+  - service: media_player.turn_on
+    target:
+      device_id: 2d8802a653364bf781efce3b3cd7a117
+  - service: script.turn_apple_tv_on
+  mode: single
+  icon: mdi:television
+media_player_family_room_turn_off_tv:
+  alias: 'media_player: Family Room Turn Off TV'
+  sequence:
+  - service: webostv.command
+    data:
+      command: system/turnOff
+    entity_id: media_player.family_room_lg_tv
+  - service: media_player.turn_off
+    target:
+      entity_id:
+      - media_player.family_room_lg_tv
+      - media_player.family_room_receiver
+      - media_player.xboxone
+  mode: single
+  icon: mdi:television

@@ -1,0 +1,108 @@
+2acc3c9007b449bb8360dbf6c434f667:
+  icon: mdi:desk-lamp
+  floor: Second
+  disabled: false
+a2d6ccfc601a494cb45aa12bab9a1423:
+  icon: mdi:tree
+  floor: Exterior
+  disabled: false
+82ddeacbb70e44d382028e09e3a87332:
+  icon: mdi:table-furniture
+  floor: First
+  disabled: false
+911ab703c42149ecb99f8591e1748f5c:
+  icon: mdi:food
+  floor: First
+  disabled: false
+3296a49c682348bea77c74401899d45e:
+  icon: mdi:paper-roll
+  floor: Second
+  disabled: false
+27b8ea49dcbc42999d2ea8a138d7d5a3:
+  icon: mdi:television
+  floor: First
+  disabled: false
+f7b22afc96b64a2abc25046d83eea6a0:
+  icon: mdi:sofa
+  floor: First
+  disabled: false
+bd1f1255dc3249609a0ce03b8f61b18d:
+  icon: mdi:bed-double
+  floor: Second
+  disabled: false
+46b0114c08ed446eb23ba7caf7408ff3:
+  icon: mdi:bed
+  floor: Second
+  disabled: false
+6dc05965ff5e486fbb81364e66469311:
+  icon: mdi:bunk-bed
+  floor: Second
+  disabled: false
+c70ba594e04c4c5985bc801f9a245a68:
+  icon: mdi:door
+  floor: First
+  disabled: false
+garden:
+  icon: mdi:flower
+  floor: Exterior
+  disabled: false
+game_room_tv:
+  icon: mdi:microsoft-xbox-controller
+  floor: First
+  disabled: false
+stairwell:
+  icon: mdi:stairs-up
+  floor: First
+  disabled: false
+3160b153fe2c4c518494adf691498a26:
+  icon: mdi:bed-king
+  floor: Second
+  disabled: false
+a8d116027ea9436780629d2d17f26c41:
+  icon: mdi:hanger
+  floor: Second
+  disabled: false
+d25c9edc07a04eb59be287eff0625899:
+  icon: ''
+  floor: Second
+  disabled: false
+655fb8dfb3e147edbd7a0d1cf9e8cfac:
+  icon: mdi:microsoft-xbox-controller
+  floor: First
+  disabled: false
+f445e2c5a7e0436eaf2c6e019b401b5f:
+  icon: mdi:paper-roll
+  floor: Third
+  disabled: false
+27b4ea6d3342456c8ffcd9cfa59f784e:
+  icon: mdi:home-roof
+  floor: Third
+  disabled: false
+7e62fae204944f48aa92e75c20cbc5ca:
+  icon: mdi:teddy-bear
+  floor: Third
+  disabled: true
+31e4194433d244f4a0f5f1206f179a21:
+  icon: mdi:teddy-bear
+  floor: Third
+  disabled: false
+second_floor_landing:
+  icon: ''
+  floor: Second
+  disabled: false
+lounge:
+  icon: ''
+  floor: Second
+  disabled: true
+50d6653152e54e7db94bea1c3122710b:
+  icon: ''
+  floor: Basement
+  disabled: false
+test:
+  icon: ''
+  floor: ''
+  disabled: true
+sun_room:
+  icon: ''
+  floor: First
+  disabled: false

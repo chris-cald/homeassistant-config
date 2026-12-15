@@ -1,0 +1,83 @@
+second_floor_landing_motion_config:
+  homeassistant:
+    customize_glob:
+      "*.second_floor_landing*":
+        floor: second
+        area_id: second_floor_landing
+    customize:
+      light.second_floor_landing_group:
+        icon: mdi:stairs-box
+        
+  timer:
+    second_floor_landing_motion_timer:
+      duration: '00:01:00'
+      icon: mdi:clock-start
+  input_boolean:
+    second_floor_landing_motion_override:
+      name: Second Floor Landing Motion Override
+      icon: mdi:bell-cancel
+    second_floor_landing_lights_override:
+      name: Second Floor Landing Lights Override
+      icon: mdi:cancel
+    second_floor_landing_lights_auto_mode:
+      name: Second Floor Landing Lights Auto Mode
+  input_number:
+    second_floor_landing_motion_delay:
+      name: Second Floor Landing Motion Delay
+      min: 1 
+      max: 15
+      step: 1 
+  light:
+    - platform: group
+      name: Second Floor Landing Group
+      entities:
+      - light.second_floor_landing_sconce
+    - platform: template
+      lights:
+        second_floor_landing_group_auto:
+          friendly_name: "Kitchen Auto"
+          level_template: "{{ state_attr('light.second_floor_landing_group', 'level') }}"
+          value_template: "{{ is_state('light.second_floor_landing_group', 'on') }}"
+          turn_on:
+            choose:
+              - conditions:
+                - condition: state
+                  entity_id: input_boolean.second_floor_landing_lights_auto_mode
+                  state: 'on'
+                sequence:
+                  service: homeassistant.turn_on
+                  data:
+                    entity_id: 
+                    - light.second_floor_landing_group
+                    - input_boolean.second_floor_landing_lights_auto_mode
+          turn_off:
+            choose:
+              - conditions:
+                - condition: state
+                  entity_id: input_boolean.second_floor_landing_lights_auto_mode
+                  state: 'on'
+                sequence:
+                  - service: light.turn_off
+                    data:
+                      entity_id: light.second_floor_landing_group
+                  - service: input_boolean.turn_on
+                    entity_id: input_boolean.second_floor_landing_lights_auto_mode
+          set_level:
+            service: light.set_level
+            data:
+              entity_id: light.second_floor_landing_group
+              brightness: "{{ brightness }}"
+  binary_sensor:
+  - platform: template
+    sensors:
+      second_floor_landing_motion:
+        unique_id: second_floor_landing_motion_binary_sensor
+        device_class: motion
+        friendly_name: "Second Floor Landing Motion Switch"
+        value_template: "{{ is_state('sensor.second_floor_landing_motion', 'Violated') }}"
+  - platform: template
+    sensors:
+      second_floor_landing_lights_override:
+        friendly_name: "Override Motion Lights"
+        value_template: >-
+          {{  is_state('binary_sensor.global_lights_override', 'on') or is_state('input_boolean.second_floor_landing_lights_override', 'on') }}

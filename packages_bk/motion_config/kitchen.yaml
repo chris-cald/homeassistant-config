@@ -1,0 +1,110 @@
+kitchen_motion_config:
+  homeassistant:
+    customize:
+      binary_sensor.kitchen_occupancy:
+        friendly_name: Kitchen
+      light.kitchen_group:
+        friendly_name: Kitchen
+        icon: mdi:food
+      light.kitchen_island_pendants:
+        icon: mdi:ceiling-light
+      light.kitchen_task_lights:
+        icon: mdi:wall-sconce-flat
+#  timer:
+#    kitchen_motion_timer:
+#      name: Kitchen Motion Timer
+#      duration: '00:01:00'
+#      icon: mdi:clock-start
+#  input_boolean:
+#    kitchen_motion_override:
+#      name: Kitchen Motion Override
+#      icon: mdi:bell-cancel
+#    kitchen_lights_override:
+#      name: Kitchen Lights Override
+#      icon: mdi:cancel
+#    kitchen_lights_auto_mode:
+#      name: Auto Mode
+#  input_number:
+#    kitchen_motion_delay:
+#      name: Kitchen Motion Delay
+#      min: 1
+#      max: 60
+#      step: 1 
+#  input_select:
+#    kitchen_lights_mode:
+#      options:
+#        - Full Manual
+#        - Full Auto
+#        - Manual On
+#        - Manual Off
+#        - Auto On
+#        - Auto Off
+  light:
+    - platform: switch
+      name: Kitchen Island Pendants
+      entity_id: switch.kitchen_island_pendants
+    - platform: group
+      name: Kitchen Main Group
+      entities:
+      - light.kitchen_chandelier
+      - light.kitchen_recessed
+    - platform: group
+      name: Kitchen All Group
+      entities: 
+      - light.kitchen_main_group
+      - light.kitchen_task_lights
+      - light.kitchen_island_pendants
+#    - platform: template
+#      lights:
+#        kitchen_group: &kitchen_lights
+#          friendly_name: "Kitchen"
+#          level_template: "{{ state_attr('light.kitchen_main_group', 'level') }}"
+#          value_template: "{{ is_state('light.kitchen_all_group', 'on') }}"
+#          turn_on:
+#            service: homeassistant.turn_on
+#            data:
+#              entity_id: light.kitchen_main_group
+#          turn_off:
+#            service: light.turn_off
+#            data:
+#              entity_id: light.kitchen_all_group
+#        kitchen_group_auto:
+#          friendly_name: "Kitchen Auto"
+#level_template: "{{ state_attr('light.kitchen_group', 'level') }}"
+#          value_template: "{{ is_state('light.kitchen_group', 'on') }}"
+#          turn_on:
+#            choose:
+#              - conditions:
+#                - condition: state
+#                  entity_id: input_boolean.kitchen_lights_auto_mode
+#                  state: 'on'
+#                sequence:
+#                  service: homeassistant.turn_on
+#                  data:
+#                    entity_id: 
+#                    - light.kitchen_group
+#                    - input_boolean.kitchen_lights_auto_mode
+#          turn_off:
+#            choose:
+#              - conditions:
+#                - condition: state
+#                  entity_id: input_boolean.kitchen_lights_auto_mode
+#                  state: 'on'
+#                sequence:
+#                  - service: light.turn_off
+#                    data:
+#                      entity_id: light.kitchen_group
+#                  - service: input_boolean.turn_on
+#                    entity_id: input_boolean.kitchen_lights_auto_mode
+#  binary_sensor:
+#    - platform: template
+#      sensors:
+#        kitchen_motion:
+#          unique_id: kitchen_motion_binary_sensor
+#          device_class: motion
+#          friendly_name: "Kitchen Motion Switch"
+#          value_template: "{{ is_state('sensor.kitchen_motion', 'Violated') }}"
+#        kitchen_lights_override:
+#          friendly_name: "Override Motion Lights"
+#          value_template: >-
+#            {{  states('binary_sensor.global_lights_override') or states('input_boolean.kitchen_lights_override') }}

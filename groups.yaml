@@ -1,38 +1,84 @@
-default_view:
-  view: yes
-  icon: mdi:home 
+First Floor:
   entities:
-  - group.climate
-  - group.all_lights
-  - group.occupancy
-  - group.tracking
+  - group.first_floor_temperature
+  - group.first_floor_occupancy
+  - light.first_floor_lights
+
+Second Floor:
+  entities:
+  - climate.upstairs
+  - climate.master_suite
+  - group.second_floor_temperature
+  - group.second_floor_occupancy
+  - light.second_floor_lights
+
+Third Floor:
+  entities:
+  - group.third_floor_temperature
+  - group.third_floor_occupancy
+  - light.third_floor_lights
 
 Climate:
   entities:
-  - climate.thermostat_
+  - climate.upstairs
+  - climate.downstairs
+  - climate.master_suite
   - sun.sun
   - sensor.yr_symbol
 
+Temperature:
+  entities:
+  - group.first_floor_temperature
+  - group.second_floor_temperature
+  - group.third_floor_temperature
+
+First Floor Temperature:
+  entities:
+  - sensor.family_room_temperature
+  - sensor.living_room_temperature
+  - sensor.kitchen_temperature
+  - sensor.downstairs_temperature
+
+Second Floor Temperature:
+  entities:
+  - sensor.master_bedroom_temperature
+  - sensor.master_suite_temperature
+  - sensor.boys_bedroom_temperature
+  - sensor.miles_bedroom_temperature
+  - sensor.sydney_bedroom_temperature
+  - sensor.upstairs_temperature
+
+Third Floor Temperature:
+  entities:
+  - sensor.third_floor_bathroom_temperature
+  - sensor.kids_room_temperature
+
 Occupancy:
   entities:
-  - binary_sensor.basement_occupancy
+  - group.first_floor_occupancy
+  - group.second_floor_occupancy
+  - group.third_floor_occupancy
+
+First Floor Occupancy:
+  entities:
+  - binary_sensor.family_room_occupancy
   - binary_sensor.living_room_occupancy
   - binary_sensor.kitchen_occupancy
-  - binary_sensor.thermostat__occupancy
-  - binary_sensor.master_bedroom_occupancy
-  - binary_sensor.third_floor_occupancy
+  - binary_sensor.downstairs_occupancy
 
-Tracking:
+Second Floor Occupancy:
   entities:
-  - device_tracker.melanies_iphone
-#  - sensor.breaches_mjcaldwell24hotmailcom
-#  - sensor.breaches_mjcaldwell24gmailcom
-#  - sensor.breaches_dz_princesshotmailcom
-  - device_tracker.lemur
-#  - sensor.breaches_chriscaldwell289gmailcom
-#  - sensor.breaches_chriscaldwell289hotmailcom
-#  - sensor.breaches_homeassistant289gmailcom
-#  - sensor.breaches_noone289hotmailcom
+  - binary_sensor.boys_bedroom_occupancy
+  - binary_sensor.miles_bedroom_occupancy
+  - binary_sensor.sydney_bedroom_occupancy
+  - binary_sensor.master_suite_occupancy
+  - binary_sensor.master_bedroom_occupancy
+  - binary_sensor.upstairs_occupancy
+
+Third Floor Occupancy:
+  entities:
+  - binary_sensor.kids_room_occupancy
+  - binary_sensor.third_floor_bathroom_occupancy
 
 Deliveries:
   entities:
@@ -40,209 +86,17 @@ Deliveries:
   - sensor.usps_mail
   - sensor.usps_packages
 
-###########################################################################
-Lights:
-  view: yes
-  icon: mdi:lightbulb
+Exterior:
   entities:
-  - group.all_lights
-  - input_select.current_light_profile
-    #  - group.stairway_lights
-    #  - group.basement_lights
-    #  - group.first_floor_lights
-    #  - group.second_floor_lights
-    #  - group.third_floor_lights
-  
-Stairway Lights:
+  - group.exterior_decor
+  - group.exterior_security
+Exterior Decor:
   entities:
-  - light.study_lights
-  - light.entry_hallway_lights
-  - light.stairs_lights
-  - light.library_lights
-  - light.upstairs_stairwell_chandelier
-  - light.upstairs_hallway_lights
-
-Basement Lights:
+  - light.exterior_garden_lights
+  - light.exterior_path_lights
+  - light.front_path_outlets
+Exterior Security:
   entities:
-  - light.study_lights
-  - group.media_room_ceiling_lights
-  - light.media_room_floor_lamps
-
-First Floor Lights:
-  entities:
-  - light.entry_hallway_lights
-  - light.living_room_lights
-  - group.dining_room_lights
-  - light.kitchen_lights
-
-Second Floor Lights:
-  entities:
-  - light.stairs_lights
-  - light.library_lights
-  - light.master_bedroom
-  - light.master_bedroom_hallway
-
-Third Floor Lights:
-  entities:
-  - light.upstairs_stairwell_chandelier
-  - light.upstairs_hallway_lights
-
-All Lights:
-  - group.stairway_lights
-  - group.basement_lights
-  - group.first_floor_lights
-  - group.second_floor_lights
-  - group.third_floor_lights
-
-###########################################################################
-Basement:
-  view: yes
-  name: "B"
-  entities:
-  - group.media_room
-  - group.study
-  - group.guest_bedroom
-  - binary_sensor.basement_occupancy
-  - sensor.basement_temperature
-  
-Media Room:
-  entities:
-  - remote.media_room_tv
-  - group.media_room_ceiling_lights
-  - light.media_room_floor_lamps
-  - media_player.media_room
-  - media_player.plex_media_room_tv
-  - media_player.media_room_un65js8000
-  - media_player.marantz_nr1606
-
-Media Room Ceiling Lights:
-  entities:
-  - light.media_room
-  - light.media_room_front_left
-  - light.media_room_front_right
-  - light.media_room_back_left
-  - light.media_room_back_right
-  
-Media Room Lights Front:
-  entities:
-  - light.media_room_front_left
-  - light.media_room_front_right
-
-Media Room Lights Back:
-  entities:
-  - light.media_room_back_left
-  - light.media_room_back_right
-
-Study:
-  entities:
-  - light.study_lights
-  - binary_sensor.basement_occupancy
-  - sensor.basement_temperature
-  - automation.motion_detected_in_study
-  - automation.study_is_vacant
-
-Guest Bedroom:
-  entities:
-  - binary_sensor.water
-  - binary_sensor.water_1
-  - binary_sensor.water_2
-###########################################################################
-First Floor:
-  view: yes
-  name: "1"
-  entities:
-  - group.living_room
-  - group.dining_room
-  - group.kitchen
-  - group.first_floor_hallway
-
-Living Room:
-  entities:
-  - light.living_room_lights
-  - binary_sensor.living_room_occupancy
-  - sensor.living_room_temperature
-
-Dining Room:
-  entities:
-  - group.dining_room_lights
-
-Dining Room Lights:
-  entities:
-  - light.dining_room_fr
-  - light.dining_room_fl
-  - light.dining_room_br
-  - light.dining_room_bl
-  
-Kitchen:
-  entities:
-  - light.kitchen_lights
-  - binary_sensor.kitchen_occupancy
-  - sensor.kitchen_temperature
-  - media_player.kitchen
-  - remote.kitchen_tv
-
-First Floor Hallway:
-  entities:
-  - light.entry_hallway_lights
-
-###########################################################################
-Second Floor:
-  view: yes
-  name: "2"
-  entities:
-  - group.second_bedroom
-  - group.second_floor_stair
-  - group.library
-  - group.master_bedroom
-  - group.master_bathroom
-
-Second Bedroom:
-  entities:
-
-Second Floor Stair:
-  entities:
-  - light.stairs_lights
-
-Library:
-  entities:
-  - binary_sensor.thermostat__occupancy
-  - climate.thermostat_
-  - sensor.thermostat__temperature
-  - sensor.thermostat__humidity
-  - light.library_lights
-
-Master Bedroom:
-  entities:
-  - binary_sensor.master_bedroom_occupancy
-  - sensor.master_bedroom_temperature
-  - light.master_bedroom
-  - light.master_bedroom_hallway
-
-Master Bathroom:
-  entities:
-
-###########################################################################
-Third Floor:
-  view: yes
-  name: "3"
-  entities:
-  - group.third_bedroom
-  - group.third_floor_stairway
-  - group.family_room
-
-Third Bedroom:
-  entities:
-
-Third Floor Stairway:
-  entities:
-  - light.upstairs_stairwell_chandelier
-  - light.upstairs_hallway_lights
-
-Family Room:
-  entities:
-  - binary_sensor.third_floor_occupancy
-  - sensor.third_floor_temperature
-  - media_player.family_room_tv
-  - media_player.family_room_tv_2
-  - remote.family_room_tv
-  - media_player.pioneer_avr
+  - light.exterior_driveway_lights
+  - light.exterior_back_porch_lights
+  - light.exterior_side_yard_lights

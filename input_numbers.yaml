@@ -1,0 +1,5 @@
+family_room_vol_limit:
+  name: Family Room Volume Limit
+  min: 0
+  max: 100
+  step: 1

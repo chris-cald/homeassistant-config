@@ -1,0 +1,19 @@
+filter:
+  include_domains:
+  - light
+
+  exclude_entities:
+  - light.master_bedroom_bl
+  - light.master_bedroom_br
+  - light.master_bedroom_back
+  - light.master_bedroom_fl
+  - light.master_bedroom_fr
+  - light.master_bedroom_front
+  - light.media_room_back_left
+  - light.media_room_back_right
+  - light.media_room_front_left
+  - light.media_room_front_right
+  - light.dining_room_bl
+  - light.dining_room_br
+  - light.dining_room_fl
+  - light.dining_room_fr

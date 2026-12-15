@@ -1,0 +1,44 @@
+living_room_motion_config:
+  homeassistant:
+    customize:
+      binary_sensor.living_room_occupancy:
+        friendly_name: Living Room
+      light.living_room_group:
+        friendly_name: Living Room
+        icon: mdi:sofa
+  timer:
+    living_room_motion_timer:
+      duration: '00:01:00'
+      icon: mdi:clock-start
+  input_boolean:
+    living_room_motion_override:
+      name: Living Room Motion Override
+      icon: mdi:bell-cancel
+    living_room_lights_override:
+      name: Living Room Lights Override
+      icon: mdi:cancel
+  input_number:
+    living_room_motion_delay:
+      name: Living Room Motion Delay
+      min: 1
+      max: 60
+      step: 1 
+  light 1: &light_group
+    - platform: group
+      name: Living Room Group
+      entities:
+      - light.living_room_chandelier
+  binary_sensor:
+  - platform: template
+    sensors:
+      living_room_motion:
+        unique_id: living_room_motion_binary_sensor
+        device_class: motion
+        friendly_name: "Living Room Motion Switch"
+        value_template: "{{ is_state('sensor.living_room_motion', 'Violated') }}"
+  - platform: template
+    sensors:
+      living_room_lights_override:
+        friendly_name: "Override Motion Lights"
+        value_template: >-
+          {{  states('binary_sensor.global_lights_override') or states('input_boolean.living_room_lights_override') }}

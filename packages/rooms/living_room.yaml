@@ -1,0 +1,13 @@
+living_room_config:
+  homeassistant:
+    customize:
+      binary_sensor.living_room_occupancy:
+        friendly_name: Living Room
+      light.living_room_group:
+        friendly_name: Living Room
+        icon: mdi:sofa
+  light:
+  - platform: group
+    name: Living Room Group
+    entities:
+    - light.living_room_chandelier

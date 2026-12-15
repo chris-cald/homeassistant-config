@@ -1,0 +1,5 @@
+# - platform: caldav
+#   username: chriscaldwell289@hotmail.com
+#   password: !secret icloud_password
+#   url: https://caldav.icloud.com
+#   url: https://p47-caldav.icloud.com:443/284217986/calendars/5fb4937d-d514-4d0b-a8fe-51f6b4f1d787/

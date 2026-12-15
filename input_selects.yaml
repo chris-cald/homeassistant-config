@@ -1,0 +1,18 @@
+  current_light_profile:
+    name: current_light_profile
+    options:
+    - candlelight
+    - incandescent
+    - sunrise_sunset
+    - dawn_dusk
+    - sunny_noon
+    - overcast_1
+    - overcast_2
+    - blue_sky_1
+    - blue_sky_2
+    - blue_sky_3
+    - blue_sky_4
+  kitchen_selected_light_scene:
+    name: Selected Kitchen Light Scene
+    options:
+    - Non

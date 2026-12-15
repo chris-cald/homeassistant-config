@@ -1,0 +1,76 @@
+family_room_config:
+  homeassistant:
+    customize:
+      binary_sensor.family_room_occupancy:
+        friendly_name: Family Room
+      media_player.family_room_lg_tv:
+        icon: mdi:television
+      media_player.xboxone:
+        icon: mdi:microsoft-xbox
+      light.family_room_group:
+        icon: mdi:television
+  light:
+    - platform: template
+      lights:
+        family_room_group:
+          unique_id: family_room_group_lights
+          friendly_name: Family Room
+          turn_on:
+            service: light.turn_on
+            entity_id: 
+            - light.family_room_chandelier
+            - light.family_room_sconces
+          turn_off:
+            service: light.turn_off
+            entity_id: 
+            - light.family_room_chandelier
+            - light.family_room_sconces
+  media_player:
+  - platform: universal
+    name: Family Room
+    children:
+    - media_player.xboxone
+    - media_player.family_room_apple_tv
+    - media_player.family_room_lg_tv
+    - media_player.family_room_receiver
+    commands:
+      turn_on:
+        service: script.media_player_family_room_turn_on_tv
+      turn_off:
+        service: script.media_player_family_room_turn_off_tv
+      volume_up:
+        service: media_player.volume_up
+        entity_id: media_player.family_room_receiver
+      volume_down:
+        service: media_player.volume_down
+        entity_id: media_player.family_room_receiver
+      volume_mute:
+        service: media_player.volume_mute
+        entity_id: media_player.family_room_receiver
+      volume_set:
+        service: media_player.volume_set
+        data_template:
+          entity_id: media_player.family_room_receiver
+          volume_level: '{{ volume_level }}'
+      select_source:
+        service: media_player.select_source
+        data_template:
+          entity_id: media_player.family_room_receiver
+          source: '{{ source }}'
+    attributes:
+      state_template: >
+        {% if is_state('media_player.family_room_receiver', 'off') and is_state('media_player.family_room_lg_tv', 'off') %}
+        off
+        {% elif state_attr('media_player.family_room', 'source')=='Apple TV' %}
+        {{ states('media_player.family_room_apple_tv') }}
+        {% elif state_attr('media_player.family_room', 'source')=='Xbox' %}
+        {{ states('media_player.xboxone') }}
+        {% elif not is_state('media_player.family_room_lg_tv', 'off') %}
+        {{ states('media_player.family_room_lg_tv') }}
+        {% else %}
+        {{ states('media_player.family_room_receiver') }}
+        {% endif %} 
+      is_volume_muted: media_player.family_room_receiver|is_volume_muted
+      volume_level: media_player.family_room_receiver|volume_level
+      source: media_player.family_room_receiver|source
+      source_list: media_player.family_room_receiver|source_list

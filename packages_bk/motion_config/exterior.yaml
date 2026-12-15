@@ -1,0 +1,87 @@
+exterior_motion_config:
+  homeassistant:
+    customize:
+      cover.gate:
+        device_class: door
+      binary_sensor.m3:
+        icon: mdi:car-sports
+      binary_sensor.odyssey:
+        icon: mdi:van-passenger
+      light.caseta_r_wireless_in_wall_dimmer_2:
+        friendly_name: Patio Lights
+      light.caseta_r_wireless_in_wall_dimmer:
+        homebridge_name: Front Pathway Lights
+      binary_sensor.garage_m3_ble_presence:
+        icon: mdi:car-sports
+      cover.garage:
+        device_class: garage
+      light.exterior_front_porch_light:
+        icon: mdi:outdoor-lamp
+        location: front-yard
+        purpose: decor
+        friendly_name: Front Porch Light
+      switch.exterior_front_porch_light:
+        hidden: true
+        homebridge_hidden: true
+      light.exterior_garden_lights:
+        location: front-yard
+        form: uplight
+        purpose: decor
+      light.exterior_driveway_lights:
+        location: back-yard
+        form: flood
+        purpose: security
+      light.exterior_path_lights:
+        location: front-yard
+        purpose: decor
+      light.exterior_side_yard_lights:
+        location: left-side-yard
+        purpose: security
+      light.exterior_back_porch_lights:
+        location: back-yard
+        purpose: security
+      light.exterior_landscape_lights:
+        purpose: decor
+        icon: mdi:track-light
+        friendly_name: Landscape Lights
+      light.exterior_group:
+        friendly_name: Exterior
+        icon: mdi:spotlight-beam
+        purpose: security
+  input_boolean:
+    exterior_motion_override:
+      name: Exterior Motion Override
+      icon: mdi:bell-cancel
+    exterior_lights_override:
+      name: Exterior Lights Override
+      icon: mdi:cancel
+  input_number:
+    exterior_motion_delay:
+      name: Exterior Motion Delay
+      min: 1
+      max: 60
+      step: 1 
+  light:
+    - platform: switch
+      name: Exterior Landscape Lights
+      entity_id: switch.exterior_landscape_lights
+    - platform: switch
+      name: Exterior Front Porch Light
+      entity_id: switch.exterior_front_porch_light
+    - platform: group
+      name: Exterior Group
+      entities:
+      - light.exterior_decor_group
+      - light.exterior_security_group
+    - platform: group
+      name: Exterior Decor Group
+      entities:
+      - light.exterior_front_porch_light
+      - light.exterior_landscape_lights
+      - light.exterior_path_lights
+    - platform: group
+      name: Exterior Security Group
+      entities:
+      - light.exterior_back_porch_lights
+      - light.exterior_driveway_lights
+      - light.exterior_side_yard_lights

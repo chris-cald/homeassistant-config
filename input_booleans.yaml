@@ -1,0 +1,6 @@
+movie_time:
+  name: Movie Time
+  icon: mdi:movie
+wallpanel_screensaver:
+  name: Wallpanel Screensaver
+  icon: mdi:monitor

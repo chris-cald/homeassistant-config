@@ -1,0 +1,6 @@
+- host: 192.168.1.240
+  name: Family Room TV
+  turn_on_action:
+    service: wake_on_lan.send_magic_packet
+    data:
+      mac: 94-6a-b0-2d-06-4e

@@ -1,0 +1,13 @@
+camera:
+- topic: BlueIris/driveway/motion-image
+  name: Driveway Motion
+  unique_id: camera.driveway_motion
+  image_encoding: b64
+- topic: BlueIris/kitchendoor/motion-image
+  name: Kitchen Door Motion
+  unique_id: camera.kitchen_door_motion
+  image_encoding: b64
+- topic: BlueIris/frontdoor/motion-image
+  name: Front Door Motion
+  unique_id: camera.front_door_motion
+  image_encoding: b64

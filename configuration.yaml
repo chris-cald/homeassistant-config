@@ -1,20 +1,39 @@
+#Parts of default config I actually want
+my:
+person:
+ssdp:
+sun:
+zeroconf:
+recorder:
+history:
+cloud:
+stream: 
+logger:
+  default: warning
+  logs:
+    rachio: debug
+    custom_components.openid: debug
+# end default config
+
 homeassistant:
   # Name of the location where Home Assistant is running
-  name: Home
+  #  name: Home
   # Location required to calculate the time the sun rises and sets
-  latitude: !secret zone_home_latitude
-  longitude: !secret zone_home_longitude
+  #  latitude: !secret latitude
+  #  longitude: !secret longitude
   # Impacts weather/sunrise data (altitude above sea level in meters)
-  elevation: 32
+  #  elevation: 32
   # metric for Metric, imperial for Imperial
-  unit_system: imperial
+  #  unit_system: imperial
   # Pick yours from here: http://en.wikipedia.org/wiki/List_of_tz_database_time_zones
-  time_zone: America/New_York
+  #  time_zone: America/New_York
+  #  external_url: !secret http_base_url
+  #  internal_url: !secret http_base_url
   # Customization file
   customize: !include customize.yaml
-
-# Show links to resources in log and frontend
-# introduction:
+  customize_glob: !include customize_glob.yaml
+  customize_domain: !include customize_domain.yaml
+  packages: !include_dir_merge_named packages/
 
 # Enables the frontend
 frontend:
@@ -23,156 +42,37 @@ frontend:
 # Enables configuration UI
 config:
 
-shell_command:
-  lovelace_gen: 'python /config/lovelace-gen.py'
-
-sensor system_monitor:
-  - platform: systemmonitor
-    resources:
-      - type: disk_use_percent
-        arg: /
-      - type: memory_use_percent
-      - type: network_in
-        arg: eth0
-      - type: network_out
-        arg: eth0
-      - type: load_1m
-      - type: since_last_boot
-      - type: last_boot
-
-sensor tautulli:
-  platform: tautulli
-  api_key: 4075696f0a2449ab86214e9326f97c20
-  host: nas-02
-  port: 8181
-  attributes:
-    - magic_title
-
-ecobee:
-  api_key: qG9UhvwUgAkfcwGPx0no0Ne0X8Z0gXbd
-
-custom_updater:
-  show_installable: True
-# component_urls:
-# - ./updaters/components.json
-  card_urls: 
-  - https://raw.githubusercontent.com/kuuji/button-card/0.0.2/tracker.json
-  - https://raw.githubusercontent.com/rdehuyss/homeassistant-lovelace-google-calendar-card/master/custom_updater.json
-
-# Checks for available updates
-# Note: This component will send some information about your system to
-# the developers to assist with development of Home Assistant.
-# For more information, please see:
-# https://home-assistant.io/blog/2016/10/25/explaining-the-updater/
-updater:
-  # Optional, allows Home Assistant developers to focus on popular components.
-  include_used_components: true
-
-mqtt:
-  broker: 127.0.0.1
-  username: hassbian
-  password: wassbian
-  discovery: true
-  client_id: hass.hassbian.calan.lan
+system_health:
 
 http:
-  # Uncomment this to add a password (recommended!)
-  api_password: !secret http_api_password
-  # Uncomment this if you are using SSL/TLS, running in Docker container, etc.
-  base_url: !secret http_base_url
   use_x_forwarded_for: True
   trusted_proxies:
-    - 192.168.1.1
-    - 192.168.1.20
-  trusted_networks:
     - 127.0.0.1
-    - ::1
-    - 192.168.1.20
-    - 192.168.1.0/24
-  # ip_ban_enabled: False
-  # login_attempts_threshold: 5
-  # ssl_certificate: /config/fullchain.pem
-  # ssl_key: /config/privkey.pem
-
-# Discover some devices automatically
-discovery:
+    - 192.168.249.1
+    - 10.10.0.1
+    - 172.16.1.2
 
 # Allows you to issue voice commands from the frontend in enabled browsers
 conversation:
 
-# Enables support for tracking state changes over time
-history:
+influxdb:
+  default_measurement: state
+  host: nas-02
+  ssl: false
+  api_version: 2
+  port: 8086
+  token: !secret influxdb_token
+  organization: 4c220f449b3c41c9
 
-# View all events in a logbook
-logbook:
-
-# Enables a map showing the location of tracked devices
-map:
-
-# Track the sun
-sun:
+wake_on_lan:
 
 # To support the custom weather card
 weather:
-  - platform: yweather
-
-# Weather prediction
-sensor:
-  - platform: yr
-
-# Text to speech
-tts:
-  - platform: google
-
-# Cloud
-cloud:
-  alexa:
-    filter:
-      include_entities:
-      - light.media_room
-      - light.media_room_floor_lamps
-      - light.study_lights
-      - light.dining_room
-      - light.entry_hallway_lights
-      - light.kitchen_lights
-      - light.master_bedroom_hallway
-      - light.master_bedroom
-      - light.library_lights
-      - light.upstairs_hallway_lights
-      - light.upstairs_stairwell_chandelier
-      - light.stairs_lights
-    entity_config:
-       light.master_bedroom:
-        name: Bedroom Lights
-        description: The lights in the master bedroom area
-       light.master_bedroom_hallway:
-        name: Bedroom Hall Lights
-        description: The lights in the master bedroom hallway
-       light.media_room:
-        name: Media Room Lights
-        description: The lights in the media room
-       light.dining_room:
-        name: Dining Room Lights
-        description: The lights in the dining room
-       light.entry_hallway_lights:
-        name: Hallway Lights
-        description: The lights in the first floor hallway area
-       light.stairs_lights:
-        name: Second Floor Stair Lights
-        description: The lights on the stairs the second floor
-       light.library_lights:
-        name: Office Lights
-        description: The lights in the second floor office
-       light.kitchen_lights:
-        name: Kitchen Lights
-        description: The main lights in the kitchen
-       light.study_lights:
-        name: Study Lights
-        description: The lights in the study
-
-homekit: !include homekit.yaml
-
-ios:
+- platform: darksky
+  api_key: !secret darksky_password
+- platform: darksky
+  api_key: !secret darksky_password
+  mode: daily
 
 group: !include groups.yaml
 automation: !include automations.yaml
@@ -180,35 +80,36 @@ automation 2: !include_dir_merge_list automations/
 script: !include scripts.yaml
 zone: !include zones.yaml
 media_player: !include media_players.yaml
+light: !include lights.yaml
+input_number: !include input_numbers.yaml
+input_select: !include input_selects.yaml
+input_boolean: !include input_booleans.yaml
+input_datetime: !include input_datetimes.yaml
+input_text: !include input_texts.yaml
+scene: !include scenes.yaml
+sensor: !include sensors.yaml
+binary_sensor: !include binary_sensors.yaml
+mqtt: !include mqtt.yaml
+#calendar: !include calendars.yaml
+#entity_controller: !include entity_controllers.yaml
 
-lutron_caseta_pro:
-  bridges:
-  - host: !secret lutron_host
+#lutron_caseta_pro:
+#  bridges:
+#  - host: !secret lutron_host
+#    mac: !secret lutron_mac
 
-#usps:
-#  username: !secret usps_user
-#  password: !secret usps_pwd
-#  driver: phantomjs
+# homekit: !include homekit.yaml
 
-#camera usps:
-#- platform: usps
-#  scan_interval: 5
+alexa: !include alexa.yaml
 
-#sensor usps:
-#- platform: usps
-
-input_select:
-  current_light_profile:
-    name: current_light_profile
-    options:
-    - candlelight
-    - incandescent
-    - sunrise_sunset
-    - dawn_dusk
-    - sunny_noon
-    - overcast_1
-    - overcast_2
-    - blue_sky_1
-    - blue_sky_2
-    - blue_sky_3
-    - blue_sky_4
+# webostv: !include webostv.yaml
+python_script:
+openid:
+  client_id: !secret openid_client_id
+  client_secret: !secret openid_client_secret
+  configure_url: "https://auth.calan.co/application/o/home-assistant/.well-known/openid-configuration"
+  username_field: "preferred_username"
+  scope: "openid profile email"
+  block_login: false
+  openid_text: "Login with OpenID / OAuth2"
+  create_user: true

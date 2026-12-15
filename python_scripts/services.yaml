@@ -1,0 +1,11 @@
+set_attributes:
+  description: Sets any number of attributes on the specified entity. If the attribute does not exist it is created.
+  fields:
+    entity_id:
+      description: The target entity on which to set the attributes
+      example: light.kitchen
+    attributes:
+      description: The dictionary of attributes and values to be set
+      example:
+        auto: true
+

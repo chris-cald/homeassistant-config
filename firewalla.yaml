@@ -1,0 +1,6 @@
+switch:
+  - platform: firewalla
+    name: Kids
+    invert: true
+    policy: <integer for the policy>
+    host: fire.walla

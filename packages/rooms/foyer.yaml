@@ -1,0 +1,22 @@
+foyer_config:
+  homeassistant:
+    customize:
+      light.foyer_chandelier:
+        icon: mdi:ceiling-light
+      light.foyer_sconces:
+        icon: mdi:wall-sconce
+      switch.foyer_chandelier:
+        hidden: true
+        homebridge_hidden: true
+      light.foyer_group:
+        friendly_name: Foyer
+        icon: mdi:stairs-box
+  light:
+    - platform: switch
+      name: Foyer Chandelier
+      entity_id: switch.foyer_chandelier
+    - platform: group
+      name: Foyer Group
+      entities:
+      - light.foyer_chandelier
+      - light.foyer_sconces

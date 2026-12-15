@@ -1,0 +1,43 @@
+"input_boolean.*_motion_override":
+  icon: mdi:run-fast
+  target_class: motion
+"input_boolean.*_lights_override":
+  icon: mdi:lightbulb-group-off
+  target_class: light
+"*.dining_room*":
+  floor: first
+  area_id: dining_room
+"*.foyer*":
+  floor: first
+  area_id: foyer
+"*.kitchen*":
+  floor: first
+  area_id: kitchen
+"*.sun_room*":
+  floor: first
+  area_id: sun_room
+"*.family_room*":
+  floor: first
+  area_id: family_room
+"*.game_room*":
+  floor: first
+  area_id: game_room
+"*.living_room*":
+  floor: first
+  area_id: living_room
+"*.exterior*":
+  area_id: exterior
+"*.*_group":
+  type: group
+"*.*_motion_override":
+  target_class: motion
+"*.*_light*_override":
+  target_class: light
+"light.*_chandelier*":
+  icon: mdi:ceiling-light
+"light.*_sconce*":
+  icon: mdi:wall-light
+"light.*_fan":
+  icon: mdi:fan
+"light.*_lamp*":
+  icon: mdi:lamp

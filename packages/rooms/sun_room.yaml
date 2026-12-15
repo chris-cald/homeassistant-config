@@ -1,0 +1,15 @@
+sun_room_config:
+  homeassistant:
+    customize:
+      light.sun_room_group:
+        friendly_name: Sun Room
+        icon: mdi:window-open-variant
+  light:
+  - platform: switch
+    name: Sun Room Ceiling Lights
+    entity_id:
+    - switch.sun_room_ceiling_lights
+  - platform: group
+    name: Sun Room Group
+    entities:
+    - light.sun_room_ceiling_lights

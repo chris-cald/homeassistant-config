@@ -1,0 +1,21 @@
+  smart_home:
+    endpoint: "https://api.amazonalexa.com/v3/events"
+    client_id: !secret alexa_client_id 
+    client_secret: !secret alexa_client_secret
+    filter:
+      exclude_domains:
+      - group
+      - automation
+      - binary_sensor
+      - alert
+      - lock
+      - scene
+      - sensor
+      - binary_sensor
+      - switch
+      - media_player
+      include_domains:
+      - light
+      - cover
+      - script
+      - fan

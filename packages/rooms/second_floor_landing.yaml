@@ -1,0 +1,14 @@
+second_floor_landing_config:
+  homeassistant:
+    customize_glob:
+      "*.*_sconce*":
+        icon: mdi:wall-sconce
+      "*.upstairs_*":
+        floor: second
+      "*.second_floor_*":
+        floor: second
+      "*.second_floor_landing*":
+        area_id: second_floor_landing
+    customize:
+      light.second_floor_landing_group:
+        icon: mdi:stairs-box
