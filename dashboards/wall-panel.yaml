@@ -3,17 +3,19 @@ title: Wall Panel
 #   calendar.icloud_family          Apple iCloud calendar
 #   todo.icloud_reminders           Apple iCloud Reminders list
 #   sensor.waste_collection_schedule Waste Collection Schedule sensor
-# This dashboard is for a Family Room tablet; change the room entities if it moves.
+# The URL selects the room for this tablet only. Tap the room heading to switch.
 
 views:
   - title: Home
     path: home
     icon: mdi:home
-    type: sections
-    max_columns: 3
-    dense_section_placement: true
+    <<: &standby
+      type: sections
+      max_columns: 3
+      dense_section_placement: true
     sections:
-      - type: grid
+      - &today
+        type: grid
         cards:
           - type: heading
             heading: Today
@@ -27,7 +29,8 @@ views:
             title: Reminders
             hide_completed: true
 
-      - type: grid
+      - &house
+        type: grid
         cards:
           - type: heading
             heading: Home
@@ -45,34 +48,43 @@ views:
 
       - type: grid
         cards:
-          - type: heading
+          - <<: &room_heading
+              type: heading
+              heading_style: title
+              tap_action:
+                action: navigate
+                navigation_path: /wall-panel/rooms
             heading: Family Room
-            heading_style: title
-          - type: grid
-            columns: 2
-            square: false
+          - <<: &controls
+              type: grid
+              columns: 2
+              square: false
             cards:
-              - type: tile
+              - <<: &room_light
+                  type: tile
+                  name: Lights
+                  tap_action:
+                    action: toggle
+                  hold_action:
+                    action: navigate
+                    navigation_path: /wall-panel/lights
                 entity: light.family_room_group
-                name: Lights
-                tap_action:
-                  action: toggle
-                hold_action:
-                  action: navigate
-                  navigation_path: /wall-panel/lights
-              - type: tile
-                entity: climate.downstairs
-                name: Temperature
+              - <<: &downstairs
+                  type: tile
+                  entity: climate.downstairs_2
+                  name: Temperature
                 tap_action:
                   action: navigate
                   navigation_path: /wall-panel/room
-              - type: tile
+              - &alarm
+                type: tile
                 entity: alarm_control_panel.home
                 name: Alarm
                 tap_action:
                   action: navigate
                   navigation_path: /wall-panel/security
-              - type: tile
+              - &away
+                type: tile
                 entity: script.1594508840105
                 name: Away
                 icon: mdi:exit-run
@@ -83,7 +95,8 @@ views:
                     entity_id: script.1594508840105
           - type: media-control
             entity: media_player.family_room
-          - type: tile
+          - &whiteboard
+            type: tile
             entity: input_text.wall_panel_note
             name: Whiteboard
             icon: mdi:note-text-outline
@@ -91,6 +104,198 @@ views:
             tap_action:
               action: navigate
               navigation_path: /wall-panel/notes
+
+  - title: Choose a room
+    path: rooms
+    subview: true
+    type: sections
+    max_columns: 1
+    sections:
+      - type: grid
+        cards:
+          - type: grid
+            columns: 3
+            square: false
+            cards:
+              - <<: &choice {type: button, icon_height: 32px}
+                name: Family Room
+                icon: mdi:sofa
+                tap_action:
+                  <<: &choose {action: navigate, navigation_replace: true}
+                  navigation_path: /wall-panel/home
+              - <<: *choice
+                name: Kitchen
+                icon: mdi:countertop-outline
+                tap_action: {<<: *choose, navigation_path: /wall-panel/kitchen}
+              - <<: *choice
+                name: Dining Room
+                icon: mdi:table-chair
+                tap_action: {<<: *choose, navigation_path: /wall-panel/dining-room}
+              - <<: *choice
+                name: Living Room
+                icon: mdi:sofa-outline
+                tap_action: {<<: *choose, navigation_path: /wall-panel/living-room}
+              - <<: *choice
+                name: Sun Room
+                icon: mdi:weather-sunny
+                tap_action: {<<: *choose, navigation_path: /wall-panel/sun-room}
+              - <<: *choice
+                name: Game Room
+                icon: mdi:controller-classic-outline
+                tap_action: {<<: *choose, navigation_path: /wall-panel/game-room}
+              - <<: *choice
+                name: Foyer
+                icon: mdi:door
+                tap_action: {<<: *choose, navigation_path: /wall-panel/foyer}
+              - <<: *choice
+                name: Landing
+                icon: mdi:stairs
+                tap_action: {<<: *choose, navigation_path: /wall-panel/landing}
+              - <<: *choice
+                name: Master Bedroom
+                icon: mdi:bed-king-outline
+                tap_action: {<<: *choose, navigation_path: /wall-panel/master-bedroom}
+
+  # Hide room tabs; share the first two columns and only vary the room controls.
+  - <<: &room_view
+      <<: *standby
+      visible: false
+    title: Kitchen
+    path: kitchen
+    sections:
+      - *today
+      - *house
+      - type: grid
+        cards:
+          - {<<: *room_heading, heading: Kitchen}
+          - <<: *controls
+            cards:
+              - {<<: *room_light, entity: light.kitchen_group}
+              - *downstairs
+              - *alarm
+              - *away
+          - *whiteboard
+
+  - <<: *room_view
+    title: Dining Room
+    path: dining-room
+    sections:
+      - *today
+      - *house
+      - type: grid
+        cards:
+          - {<<: *room_heading, heading: Dining Room}
+          - <<: *controls
+            cards:
+              - {<<: *room_light, entity: light.dining_room_lamps}
+              - *downstairs
+              - *alarm
+              - *away
+          - *whiteboard
+
+  - <<: *room_view
+    title: Living Room
+    path: living-room
+    sections:
+      - *today
+      - *house
+      - type: grid
+        cards:
+          - {<<: *room_heading, heading: Living Room}
+          - <<: *controls
+            cards:
+              - {<<: *room_light, entity: light.living_room_group}
+              - *downstairs
+              - *alarm
+              - *away
+          - *whiteboard
+
+  - <<: *room_view
+    title: Sun Room
+    path: sun-room
+    sections:
+      - *today
+      - *house
+      - type: grid
+        cards:
+          - {<<: *room_heading, heading: Sun Room}
+          - <<: *controls
+            cards:
+              - {<<: *room_light, entity: light.sun_room_group}
+              - *downstairs
+              - *alarm
+              - *away
+          - *whiteboard
+
+  - <<: *room_view
+    title: Game Room
+    path: game-room
+    sections:
+      - *today
+      - *house
+      - type: grid
+        cards:
+          - {<<: *room_heading, heading: Game Room}
+          - <<: *controls
+            cards:
+              - {<<: *room_light, entity: light.game_room_group}
+              - *downstairs
+              - *alarm
+              - *away
+          - type: media-control
+            entity: media_player.samsung_un65js8000
+          - *whiteboard
+
+  - <<: *room_view
+    title: Foyer
+    path: foyer
+    sections:
+      - *today
+      - *house
+      - type: grid
+        cards:
+          - {<<: *room_heading, heading: Foyer}
+          - <<: *controls
+            cards:
+              - {<<: *room_light, entity: light.foyer_group}
+              - *downstairs
+              - *alarm
+              - *away
+          - *whiteboard
+
+  - <<: *room_view
+    title: Landing
+    path: landing
+    sections:
+      - *today
+      - *house
+      - type: grid
+        cards:
+          - {<<: *room_heading, heading: Landing}
+          - <<: *controls
+            cards:
+              - {<<: *room_light, entity: light.second_floor_landing_group_2}
+              - {type: tile, entity: climate.upstairs, name: Temperature}
+              - *alarm
+              - *away
+          - *whiteboard
+
+  - <<: *room_view
+    title: Master Bedroom
+    path: master-bedroom
+    sections:
+      - *today
+      - *house
+      - type: grid
+        cards:
+          - {<<: *room_heading, heading: Master Bedroom}
+          - <<: *controls
+            cards:
+              - {<<: *room_light, entity: light.master_bedroom_group}
+              - {type: tile, entity: climate.master_suite, name: Temperature}
+              - *alarm
+              - *away
+          - *whiteboard
 
   - title: Whiteboard
     path: notes
@@ -128,7 +333,7 @@ views:
             entity: light.family_room_group
             name: Family Room Lights
           - type: thermostat
-            entity: climate.downstairs
+            entity: climate.downstairs_2
             name: Downstairs
       - type: grid
         cards:
