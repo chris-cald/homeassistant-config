@@ -1,0 +1,102 @@
+wall_day:
+  waste_collection_schedule:
+    day_switch_time: '23:59:59'
+    # Baltimore City 311 confirms the weekdays, not temporary schedule changes.
+    # Put announced skips in excludes and makeup pickups in dates (YYYY-MM-DD).
+    sources:
+      - name: static
+        calendar_title: Wall Trash
+        args:
+          type: Trash
+          frequency: WEEKLY
+          weekdays: TU
+          excludes: []
+          dates: []
+      - name: static
+        calendar_title: Wall Recycling
+        args:
+          type: Recycling
+          frequency: WEEKLY
+          weekdays: TH
+          excludes: []
+          dates: []
+    sensors:
+      - name: Wall Trash
+        source_index: 0
+        value_template: '{{ value.daysTo }}'
+      - name: Wall Recycling
+        source_index: 1
+        value_template: '{{ value.daysTo }}'
+
+  template:
+    - triggers:
+        - trigger: homeassistant
+          event: start
+        - trigger: time_pattern
+          minutes: '/15'
+        - trigger: state
+          entity_id: [calendar.family, calendar.miles, todo.reminders]
+      actions:
+        - variables:
+            # HA distance() uses the configured length unit (miles on this installation).
+            home_radius_mi: 0.25
+            midnight: '{{ today_at().isoformat() }}'
+        - action: calendar.get_events
+          target:
+            entity_id: [calendar.family, calendar.miles]
+          data:
+            start_date_time: '{{ midnight }}'
+            end_date_time: '{{ (today_at() + timedelta(days=1)).isoformat() }}'
+          response_variable: agenda
+          continue_on_error: true
+        - action: todo.get_items
+          target:
+            entity_id: todo.reminders
+          data:
+            status: [needs_action]
+          response_variable: reminders
+          continue_on_error: true
+        - variables:
+            miles: "{{ (agenda | default({})).get('calendar.miles', {}).get('events', []) }}"
+            events: "{{ (agenda | default({})).get('calendar.family', {}).get('events', []) + miles }}"
+            people: >-
+              {% set ns = namespace(text=[], ids=[]) %}
+              {% for item in events + (reminders | default({})).get('todo.reminders', {}).get('items', []) %}
+                {% set due = item.get('due') or '' %}
+                {% if 'start' in item or due == midnight[:10] or
+                      (due | length > 10 and as_datetime(due, none) and as_local(as_datetime(due)).date() == now().date()) %}
+                  {% set ns.text = ns.text + [item.get('summary','') ~ ' ' ~ (item.get('description') or '')] %}
+                {% endif %}
+              {% endfor %}
+              {% set words = ns.text | join(' ') | lower | regex_findall('\\w+') %}
+              {% for p in states.person %}
+                {% if (p.entity_id == 'person.miles' and miles) or p.name.split()[0] | lower in words %}
+                  {% set ns.ids = ns.ids + [p.entity_id] %}
+                {% endif %}
+              {% endfor %}
+              {{ ns.ids }}
+            car: >-
+              {% set zones = dict(zip(states.zone | map(attribute='name') | map('lower'), states.zone | map(attribute='entity_id'))) %}
+              {% set ns = namespace(needed=false) %}
+              {% for event in events %}
+                {% set loc = (event.get('location') or '') | trim | lower %}
+                {% if not loc or loc in ['home','house','our house','our home','home office','at home'] or
+                      loc | regex_search('https?://|\\b(virtual|online|zoom|webex|facetime|teams|google meet|phone|teleconference|remote)\\b') %}
+                  {% continue %}
+                {% endif %}
+                {% set point = loc | regex_findall('^(?:geo:)?(-?[0-9.]+)\\s*,\\s*(-?[0-9.]+)$') %}
+                {% if point and point[0][0] | float(999) | abs <= 90 and point[0][1] | float(999) | abs <= 180 %}
+                  {% set d = distance('zone.home', point[0][0] | float, point[0][1] | float) %}
+                {% else %}
+                  {% set d = distance('zone.home', zones[loc]) if loc in zones else none %}
+                {% endif %}
+                {% if d is none or d > home_radius_mi %}{% set ns.needed = true %}{% break %}{% endif %}
+              {% endfor %}
+              {{ ns.needed }}
+      binary_sensor:
+        - name: Wall Commitments
+          unique_id: wall_commitments
+          state: '{{ people | length > 0 or car }}'
+          attributes:
+            people: '{{ people }}'
+            car: '{{ car }}'

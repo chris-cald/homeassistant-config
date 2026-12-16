@@ -9,6 +9,8 @@
 !/**/*.yml
 # First-party source and test only; generated /www JS stays on the host.
 !/dashboards/wall-whiteboard.ts
+!/dashboards/wall-canvas.ts
+!/dashboards/test_wall_day.py
 !/dashboards/wall-panel.test.cjs
 
 # Secrets stay on the host and in encrypted backups only.

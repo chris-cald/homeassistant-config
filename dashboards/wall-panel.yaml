@@ -88,6 +88,48 @@ views:
       - type: grid
         column_span: 2
         cards:
+          - type: markdown
+            text_only: true
+            grid_options: {columns: full, rows: auto}
+            visibility:
+              - condition: or
+                conditions:
+                  - {condition: state, entity: binary_sensor.wall_commitments, state: 'on'}
+                  - {condition: state, entity: sensor.wall_trash, state: ['0', '1']}
+                  - {condition: state, entity: sensor.wall_recycling, state: ['0', '1']}
+            content: |-
+              <div><strong>Today</strong>
+              {%- for kind, icon in [('trash','delete'), ('recycling','recycle')] %}
+                {%- set days = states('sensor.wall_' ~ kind) %}
+                {%- if days in ['0','1'] %}
+                  {%- set label = kind | title ~ (' tomorrow' if days == '1' else ' today') %}
+                  <span title="{{ label }}" role="img" aria-label="{{ label }}"><ha-icon icon="mdi:{{ icon }}"></ha-icon>
+                  {%- if days == '1' %}<ha-icon icon="mdi:arrow-right"></ha-icon>{% endif %}</span>
+                {%- endif %}
+              {%- endfor %}
+              {%- if is_state('binary_sensor.wall_commitments','on') %}
+                {%- if state_attr('binary_sensor.wall_commitments','car') %}
+                  <span title="Car needed" role="img" aria-label="Car needed"><ha-icon icon="mdi:car"></ha-icon></span>
+                {%- endif %}
+                {%- for person in state_attr('binary_sensor.wall_commitments','people') or [] %}
+                  {%- set name = state_attr(person,'friendly_name') or person %}
+                  {%- set photo = state_attr(person,'entity_picture') %}
+                  <span title="{{ name | e }}" aria-label="{{ name | e }}" role="img">
+                  {%- if photo %}<img src="{{ photo | e }}" alt="{{ name | e }}" width="36" height="36">
+                  {%- else %}<b>{{ name[0] | upper | e }}</b>{% endif %}</span>
+                {%- endfor %}
+              {%- endif %}</div>
+            card_mod:
+              style:
+                ha-markdown$: |
+                  div { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+                  strong { font-weight:500; color:var(--secondary-text-color); }
+                  span { position:relative; display:grid; place-items:center; width:36px; height:36px; }
+                  img, b { border-radius:50%; width:36px; height:36px; object-fit:cover; }
+                  b { text-align:center; line-height:36px; background:var(--secondary-background-color); }
+                  ha-icon[icon="mdi:recycle"] { color:var(--success-color); }
+                  ha-icon + ha-icon { position:absolute; bottom:0; right:-2px; --mdc-icon-size:16px;
+                    border-radius:50%; background:var(--card-background-color); }
           - type: custom:calendar-card-pro
             config_version: 6
             entities:
@@ -118,7 +160,7 @@ views:
       - type: grid
         column_span: 3
         cards:
-          - type: custom:whiteboard-canvas-card
+          - type: custom:wall-canvas
             title: Canvas Studio
             enable_printing: false
             printer_ip: ""
@@ -133,10 +175,8 @@ views:
             sync_channel: canvas_studio
             enable_sync: true
             theme_mode: auto
-            hide_header: true
-            full_height: true
             smart_contrast: true
-            grid_options: {columns: full, rows: 5}
+            grid_options: {columns: full, rows: auto}
 
   - title: Choose a room
     path: rooms

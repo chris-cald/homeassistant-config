@@ -19,9 +19,11 @@ require('node:test')('room media and shared whiteboard', async t => {
       const [controls, agenda, canvas] = room.sections;
       assert.equal(controls.cards[0].entity, 'weather.exterior_pirate_weather');
       assert.equal(agenda.column_span, 2);
-      assert.equal(agenda.cards[0].type, 'custom:calendar-card-pro');
-      assert.equal(agenda.cards[0].entities[0].entity, 'calendar.family');
-      assert.equal(agenda.cards[0].todo_lists[0].entity, 'todo.reminders');
+      const [strip, calendar] = agenda.cards;
+      assert.equal(strip.type, 'markdown');
+      assert.equal(calendar.type, 'custom:calendar-card-pro');
+      assert.equal(calendar.entities[0].entity, 'calendar.family');
+      assert.equal(calendar.todo_lists[0].entity, 'todo.reminders');
       assert.equal(canvas.column_span, 3);
     }
     assert.equal(media.type, 'tile');
@@ -30,15 +32,53 @@ require('node:test')('room media and shared whiteboard', async t => {
       assert.equal(media[prefix+'tap_action'].action, 'none');
       assert.equal(media[prefix+'hold_action'].action, 'more-info');
     }
-    assert.equal(board.type, home ? 'custom:whiteboard-canvas-card' : 'custom:wall-whiteboard');
+    assert.equal(board.type, home ? 'custom:wall-canvas' : 'custom:wall-whiteboard');
   }
   const dir = mkdtempSync(tmpdir()+'/wall-panel-');
   t.after(() => rmSync(dir, {recursive: true, force: true}));
-  execFileSync('tsc', ['--strict', '--target', 'ES2022', '--outDir', dir, 'dashboards/wall-whiteboard.ts'], {stdio:'inherit'});
+  execFileSync('tsc', ['--strict', '--target', 'ES2022', '--outDir', dir, 'dashboards/wall-whiteboard.ts', 'dashboards/wall-canvas.ts'], {stdio:'inherit'});
   const browser = await chromium.launch();
   t.after(() => browser.close());
   const page = await browser.newPage({viewport:{width:1280,height:800}, hasTouch:true});
   page.setDefaultTimeout(3000);
+  if (process.env.CANVAS_JS) {
+    await page.setContent('<style>body{margin:0}ha-card{display:block}</style><section style="height:475px"></section><main></main>');
+    await page.addScriptTag({path:dir+'/wall-canvas.js', type:'module'});
+    await page.evaluate(async config => {
+      await customElements.whenDefined('wall-canvas');
+      const card = document.createElement('wall-canvas');
+      card.setConfig({...config, enable_sync:false});
+      document.querySelector('main').append(card);
+      card.hass = {states:{}};
+    }, rooms[0].sections.at(-1).cards[0]);
+    // HA loads dashboard modules independently, sometimes after the wrapper mounts.
+    await page.addScriptTag({path:process.env.CANVAS_JS});
+    const open = page.getByRole('button',{name:'Edit Canvas Studio'});
+    const canvas = page.locator('#viewport');
+    const toolbar = page.locator('.toolbar');
+    await canvas.waitFor();
+    assert.equal(await toolbar.isVisible(),false);
+    assert.equal(await page.locator('whiteboard-canvas-card').evaluate(c => c.inert),true);
+    await page.locator('section').evaluate(s => s.style.height='520px');
+    await page.waitForFunction(() => Math.abs(document.querySelector('wall-canvas').getBoundingClientRect().bottom - (innerHeight-24)) < 2);
+    await open.tap();
+    await toolbar.waitFor();
+    assert.equal((await page.getByRole('dialog').boundingBox()).height,800);
+    assert.ok(await page.locator('#btnHistory').isVisible());
+    const ink = () => page.locator('#drawCanvas').evaluate(c => c.toDataURL().length);
+    const blank = await ink();
+    await page.mouse.move(400,400); await page.mouse.down(); await page.mouse.move(490,450,{steps:5}); await page.mouse.up();
+    const drawn = await ink();
+    assert.notEqual(drawn,blank);
+    await page.getByRole('button',{name:'Done'}).tap();
+    await toolbar.waitFor({state:'hidden'});
+    assert.equal(await page.locator('#controlPod').isVisible(),false);
+    assert.ok((await canvas.boundingBox()).height >= 250);
+    await open.press('Enter');
+    assert.equal(await ink(),drawn);
+    await page.keyboard.press('Escape');
+    await open.waitFor();
+  }
   await page.setContent('<main style="width:360px"></main>');
   await page.addScriptTag({path:dir+'/wall-whiteboard.js', type:'module'});
   await page.evaluate(async () => {
