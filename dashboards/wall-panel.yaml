@@ -160,21 +160,17 @@ views:
       - type: grid
         column_span: 3
         cards:
-          - type: custom:wall-canvas
+          - type: custom:whiteboard-canvas-card
             title: Canvas Studio
             enable_printing: false
-            printer_ip: ""
-            printer_port: 631
-            print_mode: ipp
-            ha_print_service: notify.printer
-            gateway_url: ""
             canvas_bg: blank
             confirm_discard: true
-            height: 560
             max_history_items: 30
             sync_channel: canvas_studio
             enable_sync: true
             theme_mode: auto
+            hide_header: true
+            full_height: false
             smart_contrast: true
             grid_options: {columns: full, rows: auto}
 

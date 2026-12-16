@@ -32,7 +32,7 @@ require('node:test')('room media and shared whiteboard', async t => {
       assert.equal(media[prefix+'tap_action'].action, 'none');
       assert.equal(media[prefix+'hold_action'].action, 'more-info');
     }
-    assert.equal(board.type, home ? 'custom:wall-canvas' : 'custom:wall-whiteboard');
+    assert.equal(board.type, home ? 'custom:whiteboard-canvas-card' : 'custom:wall-whiteboard');
   }
   const dir = mkdtempSync(tmpdir()+'/wall-panel-');
   t.after(() => rmSync(dir, {recursive: true, force: true}));
@@ -42,31 +42,37 @@ require('node:test')('room media and shared whiteboard', async t => {
   const page = await browser.newPage({viewport:{width:1280,height:800}, hasTouch:true});
   page.setDefaultTimeout(3000);
   if (process.env.CANVAS_JS) {
-    await page.setContent('<style>body{margin:0}ha-card{display:block}</style><section style="height:475px"></section><main></main>');
+    await page.route('http://ha.test/**', route => route.fulfill({contentType:'text/html',body:'<style>body{margin:0}ha-card{display:block}</style><section style="height:475px"></section><main></main>'}));
+    await page.goto('http://ha.test/wall-panel/home');
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.addScriptTag({path:process.env.CANVAS_JS});
     await page.addScriptTag({path:dir+'/wall-canvas.js', type:'module'});
-    await page.evaluate(async config => {
-      await customElements.whenDefined('wall-canvas');
-      const card = document.createElement('wall-canvas');
+    await page.evaluate(config => {
+      const tag = config.type.slice(7);
+      const card = document.createElement(tag);
+      if (card.constructor.getConfigElement().localName !== 'whiteboard-canvas-card-editor') throw Error('Missing community editor');
       card.setConfig({...config, enable_sync:false});
       document.querySelector('main').append(card);
       card.hass = {states:{}};
     }, rooms[0].sections.at(-1).cards[0]);
-    // HA loads dashboard modules independently, sometimes after the wrapper mounts.
-    await page.addScriptTag({path:process.env.CANVAS_JS});
     const open = page.getByRole('button',{name:'Edit Canvas Studio'});
     const canvas = page.locator('#viewport');
     const toolbar = page.locator('.toolbar');
     await canvas.waitFor();
     assert.equal(await toolbar.isVisible(),false);
-    assert.equal(await page.locator('whiteboard-canvas-card').evaluate(c => c.inert),true);
+    const ink = () => page.locator('#drawCanvas').evaluate(c => c.toDataURL().length);
+    const blank = await ink();
+    await page.mouse.move(300,550); await page.mouse.down(); await page.mouse.move(420,610,{steps:6}); await page.mouse.up();
+    assert.equal(await ink(),blank, 'preview must never accept ink');
+    if (await toolbar.isVisible()) await page.getByRole('button',{name:'Done'}).click();
     await page.locator('section').evaluate(s => s.style.height='520px');
-    await page.waitForFunction(() => Math.abs(document.querySelector('wall-canvas').getBoundingClientRect().bottom - (innerHeight-24)) < 2);
+    await page.waitForFunction(() => Math.abs(document.querySelector('whiteboard-canvas-card').getBoundingClientRect().bottom - (innerHeight-24)) < 2);
     await open.tap();
     await toolbar.waitFor();
     assert.equal((await page.getByRole('dialog').boundingBox()).height,800);
     assert.ok(await page.locator('#btnHistory').isVisible());
-    const ink = () => page.locator('#drawCanvas').evaluate(c => c.toDataURL().length);
-    const blank = await ink();
+    assert.equal(await ink(),blank);
     await page.mouse.move(400,400); await page.mouse.down(); await page.mouse.move(490,450,{steps:5}); await page.mouse.up();
     const drawn = await ink();
     assert.notEqual(drawn,blank);
@@ -78,6 +84,34 @@ require('node:test')('room media and shared whiteboard', async t => {
     assert.equal(await ink(),drawn);
     await page.keyboard.press('Escape');
     await open.waitFor();
+    await page.evaluate(() => {
+      const other = document.createElement('whiteboard-canvas-card');
+      other.setConfig({type:'custom:whiteboard-canvas-card',sync_channel:'other',enable_sync:false});
+      document.querySelector('main').replaceChildren(other);
+    });
+    await toolbar.waitFor();
+    assert.equal(await open.count(),0);
+    // A cached community card may already be mounted inside HA's shadow DOM.
+    await page.goto('http://ha.test/wall-panel');
+    await page.addScriptTag({path:process.env.CANVAS_JS});
+    await page.evaluate(config => {
+      const board = document.createElement(config.type.slice(7));
+      board.setConfig({...config,enable_sync:false});
+      document.querySelector('main').attachShadow({mode:'open'}).append(board);
+    }, rooms[0].sections.at(-1).cards[0]);
+    await toolbar.waitFor();
+    await page.addScriptTag({path:dir+'/wall-canvas.js', type:'module'});
+    await open.waitFor();
+    assert.equal(await toolbar.isVisible(),false);
+    await page.evaluate(() => {
+      history.pushState(null,'','/another-dashboard/home');
+      const other = document.createElement('whiteboard-canvas-card');
+      other.setConfig({sync_channel:'canvas_studio',enable_sync:false});
+      document.querySelector('main').shadowRoot.replaceChildren(other);
+    });
+    await toolbar.waitFor();
+    assert.equal(await open.count(),0);
+    assert.deepEqual(errors,[]);
   }
   await page.setContent('<main style="width:360px"></main>');
   await page.addScriptTag({path:dir+'/wall-whiteboard.js', type:'module'});
