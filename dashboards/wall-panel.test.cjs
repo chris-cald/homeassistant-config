@@ -13,14 +13,16 @@ require('node:test')('room media and shared whiteboard', async t => {
   assert.equal(rooms.length, 9);
   for (const room of rooms) {
     const home = room.path === 'home';
-    const media = home ? room.sections[0].cards.at(-1) : room.sections.at(-1).cards.at(-2);
+    const media = home ? room.sections[1].cards[1] : room.sections.at(-1).cards.at(-2);
     const board = room.sections.at(-1).cards.at(-1);
     if (home) {
-      const [controls, agenda, canvas] = room.sections;
-      assert.equal(controls.cards[0].entity, 'weather.exterior_pirate_weather');
+      const [agenda, controls, canvas] = room.sections;
+      assert.equal(room.header.card.tap_action.navigation_path, '/wall-panel/rooms');
+      assert.equal(controls.cards[2].cards[0].type,'media-control');
       assert.equal(agenda.column_span, 2);
-      const [strip, calendar] = agenda.cards;
-      assert.equal(strip.type, 'markdown');
+      const [calendar, weather] = agenda.cards;
+      assert.equal(weather.entity, 'weather.exterior_pirate_weather');
+      assert.equal(room.badges.filter(b => b.entity.startsWith('person.') && b.show_entity_picture).length,6);
       assert.equal(calendar.type, 'custom:calendar-card-pro');
       assert.equal(calendar.entities[0].entity, 'calendar.family');
       assert.equal(calendar.todo_lists[0].entity, 'todo.reminders');
@@ -84,6 +86,34 @@ require('node:test')('room media and shared whiteboard', async t => {
     assert.equal(await ink(),drawn);
     await page.keyboard.press('Escape');
     await open.waitFor();
+    // Another device adds ink spanning almost the whole 3200px sheet.
+    await page.evaluate(() => {
+      const channel = new BroadcastChannel('canvas_card_canvas_studio');
+      channel.postMessage({channel:'canvas_studio', clientId:'peer', action:'stroke',
+        tool:'pen', color:'#111111', size:12, points:[100,100,3100,3100,3100,3100]});
+      channel.close();
+    });
+    const sheet = page.locator('#sheetContainer');
+    const box = await canvas.boundingBox();
+    await page.waitForFunction(height => document.querySelector('whiteboard-canvas-card')
+      .shadowRoot.getElementById('sheetContainer').getBoundingClientRect().height <= height,box.height);
+    const fit = await sheet.boundingBox(), synced = await ink();
+    assert.notEqual(synced,drawn);
+    assert.ok(fit.height > box.height * .85 && Math.abs(fit.y + fit.height/2 - box.y - box.height/2) < 3);
+    const cdp = await page.context().newCDPSession(page);
+    const pinch = async (from,to) => {
+      const x = box.x + box.width/2, y = box.y + box.height/2;
+      for (const [type,r] of [['touchStart',from],['touchMove',to],['touchEnd',0]]) {
+        await cdp.send('Input.dispatchTouchEvent',{type,touchPoints:r ? [{x:x-r,y},{x:x+r,y}] : []});
+      }
+      assert.equal(await toolbar.isVisible(),false);
+      assert.equal(await ink(),synced);
+    };
+    await pinch(35,90);
+    assert.ok((await sheet.boundingBox()).width > fit.width*2);
+    await pinch(110,25);
+    assert.ok(Math.abs((await sheet.boundingBox()).width-fit.width) < 1);
+    await open.tap(); await toolbar.waitFor(); await page.keyboard.press('Escape'); await open.waitFor();
     await page.evaluate(() => {
       const other = document.createElement('whiteboard-canvas-card');
       other.setConfig({type:'custom:whiteboard-canvas-card',sync_channel:'other',enable_sync:false});

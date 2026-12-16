@@ -10,7 +10,6 @@ from pathlib import Path
 from homeassistant import auth, bootstrap, config_entries, loader, setup
 from homeassistant.core import HomeAssistant, SupportsResponse
 from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
-from homeassistant.helpers.template import Template
 from homeassistant.util.yaml import parse_yaml
 
 
@@ -30,14 +29,14 @@ async def test(folder, package, view):
     for domain in ('homeassistant', 'http', 'waste_collection_schedule', 'template'):
         assert await setup.async_setup_component(hass, domain, package), domain
     await hass.async_block_till_done()
-    for name in ('ann', 'jo', 'miles', 'pat'):
+    for name in ('ann', 'jo', 'miles', 'pat', 'chris', 'jackson', 'melanie', 'connor', 'sydney'):
         hass.states.async_set('person.' + name, 'home', {'friendly_name':name.title()})
     for name, lat in [('Home',39), ('Next door',39.001), ('School',39.01)]:
         hass.states.async_set('zone.' + name.lower().replace(' ', '_'), '0',
                               {'friendly_name':name, 'latitude':lat, 'longitude':-76})
     hass.states.async_set('person.jo', 'home', {'friendly_name':'Jo', 'entity_picture':'/local/example.png'})
     family = [{'summary':'Annual review', 'description': 'JO, attend', 'location':'https://meet.google.com/abc'},
-              {'summary':'Planning', 'location':'Next door'}]
+              {'summary':'Planning with Chris', 'location':'Next door'}]
     miles = [{'summary':'Practice', 'location':'39.003,-76'}]
     items = [{'summary':'Pat: forms', 'due':date.today().isoformat()},
              {'summary':'Ann', 'due':(date.today()+timedelta(days=1)).isoformat()}, {'summary':'Ann'}]
@@ -60,21 +59,27 @@ async def test(folder, package, view):
     for kind, weekday in [('trash', 1), ('recycling', 3)]:
         state = hass.states.get('sensor.wall_' + kind)
         assert state and int(state.state) == (weekday - date.today().weekday()) % 7, state
-    strip, calendar = view['sections'][1]['cards']
-    assert calendar['type'] == 'custom:calendar-card-pro'
-    template = Template(strip['content'], hass)
+    def visible():
+        result = []
+        for badge in view['badges']:
+            assert badge['type'] == 'entity'
+            condition, = badge['visibility']
+            assert condition['condition'] == 'state' and hass.states.get(condition['entity'])
+            if hass.states.is_state(condition['entity'], condition['state']):
+                result.append((badge['entity'], badge.get('name')))
+        return result
+
     hass.states.async_set('sensor.wall_trash', '0')
     hass.states.async_set('sensor.wall_recycling', '1')
-    html = template.async_render()
-    assert 'mdi:delete' in html and 'mdi:recycle' in html and html.count('mdi:arrow-right') == 1, html
+    assert visible() == [('sensor.wall_trash',None), ('sensor.wall_recycling','→'),
+                         ('person.chris',None), ('person.miles',None)], visible()
     hass.states.async_set('sensor.wall_trash', 'unavailable')
     hass.states.async_set('sensor.wall_recycling', '2')
-    print('Weekly WCS sensors and today/tomorrow strip passed')
+    print('Weekly WCS sensors and native header badges passed')
     sensor = 'binary_sensor.wall_commitments'
     state = hass.states.get(sensor)
-    assert state and sorted(state.attributes['people']) == ['person.jo','person.miles','person.pat'], state
-    assert not state.attributes['car'] and 'mdi:car' not in template.async_render()
-    assert '/local/example.png' in html and '<b>P</b>' in html, html
+    assert state and sorted(state.attributes['people']) == ['person.chris','person.jo','person.miles','person.pat'], state
+    assert not state.attributes['car'] and visible() == [('person.chris',None), ('person.miles',None)]
     miles.clear()
     items.clear()
     for i, (location, car) in enumerate([('Home', False), ('Zoom meeting',False), ('School', True),
@@ -85,9 +90,13 @@ async def test(folder, package, view):
         await hass.async_block_till_done()
         state = hass.states.get(sensor)
         assert state.attributes['car'] == car and not state.attributes['people'], (location,state)
-        assert ('mdi:car' in template.async_render()) == car
+        assert visible() == ([('binary_sensor.wall_car_needed',None)] if car else []), visible()
         assert (state.state == 'on') == car
-    print('Today participants, local distance and virtual meetings passed')
+    family[:] = [{'summary':'Sydney, Melanie, Jackson and Connor'}]
+    hass.bus.async_fire('event_template_reloaded')
+    await hass.async_block_till_done()
+    assert [entity for entity, _ in visible()] == ['person.melanie','person.jackson','person.connor','person.sydney']
+    print('Today participants, reload, local distance and virtual meetings passed')
     await hass.async_stop(force=True)
 
 

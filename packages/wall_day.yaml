@@ -32,6 +32,8 @@ wall_day:
     - triggers:
         - trigger: homeassistant
           event: start
+        - trigger: event
+          event_type: event_template_reloaded
         - trigger: time_pattern
           minutes: '/15'
         - trigger: state
@@ -100,3 +102,25 @@ wall_day:
           attributes:
             people: '{{ people }}'
             car: '{{ car }}'
+        - name: Wall Car Needed
+          unique_id: wall_car_needed
+          icon: mdi:car
+          state: '{{ car }}'
+        - name: Wall Chris Today
+          unique_id: wall_chris_today
+          state: "{{ 'person.chris' in people }}"
+        - name: Wall Melanie Today
+          unique_id: wall_melanie_today
+          state: "{{ 'person.melanie' in people }}"
+        - name: Wall Jackson Today
+          unique_id: wall_jackson_today
+          state: "{{ 'person.jackson' in people }}"
+        - name: Wall Miles Today
+          unique_id: wall_miles_today
+          state: "{{ 'person.miles' in people }}"
+        - name: Wall Connor Today
+          unique_id: wall_connor_today
+          state: "{{ 'person.connor' in people }}"
+        - name: Wall Sydney Today
+          unique_id: wall_sydney_today
+          state: "{{ 'person.sydney' in people }}"

@@ -2,14 +2,22 @@
 type Studio = HTMLElement & {
   _config: {sync_channel: string};
   render(): void;
-  fitViewportToCenter(): void;
+  fitViewportToCenter(): string;
+  notifyHistoryButtons(): void;
+  applyTransform(): void;
+  viewport: HTMLElement;
+  bounds: {minX:number; minY:number; maxX:number; maxY:number};
+  scale: number;
+  panX: number;
+  panY: number;
 };
 
 const homePanel = /^\/wall-panel(?:\/home)?\/?$/;
 function preview(studio: Studio) {
   if (!homePanel.test(location.pathname) || studio._config?.sync_channel !== 'canvas_studio') return;
   const root = studio.shadowRoot;
-  if (!root || typeof studio.fitViewportToCenter !== 'function') return;
+  if (!root || !studio.viewport || typeof studio.fitViewportToCenter !== 'function' ||
+      typeof studio.notifyHistoryButtons !== 'function' || typeof studio.applyTransform !== 'function') return;
   const card = root.querySelector<HTMLElement>('ha-card');
   if (!card || root.getElementById('wall-edit') || !root.getElementById('drawCanvas')) return;
 
@@ -28,7 +36,7 @@ function preview(studio: Studio) {
       #btnToggleFullscreen, .pod-divider:last-of-type,
       dialog:not([open]) :is(.card-header,.toolbar,#controlPod,.canvas-toast,#wall-done), dialog[open] + #wall-edit {display:none!important}
       #wall-edit, #wall-done {font:inherit;cursor:pointer;border:0;border-radius:var(--ha-card-border-radius,16px);position:absolute}
-      #wall-edit {inset:0;width:100%;height:100%;background:transparent}
+      #wall-edit {inset:0;width:100%;height:100%;background:transparent;touch-action:none}
       #wall-done {top:6px;right:8px;min-height:44px;padding:0 16px;z-index:2;
         background:var(--primary-color,#176b69);color:var(--text-primary-color,white);font-weight:600}
     </style>
@@ -39,6 +47,65 @@ function preview(studio: Studio) {
   card.inert = true;
   dialog.append(card);
   root.append(template.content);
+  // Native fit clamps at 25%, which clips a tall drawing on a short panel.
+  const nativeFit = studio.fitViewportToCenter.bind(studio);
+  const {viewport} = studio;
+  let minimum = 1, centerX = 0, centerY = 0;
+  studio.fitViewportToCenter = () => {
+    const label = nativeFit();
+    if (dialog.open) return label;
+    const {minX,minY,maxX,maxY} = studio.bounds;
+    const w = viewport.clientWidth, h = viewport.clientHeight;
+    if (!w || !h) return label;
+    if (!Number.isFinite(minX)) {
+      minimum = 1;
+      centerX = studio.panX;
+      centerY = studio.panY;
+      return label;
+    }
+    minimum = Math.min(w*.94/(maxX-minX), h*.94/(maxY-minY));
+    studio.scale = minimum;
+    studio.panX = centerX = (w - (minX+maxX)*minimum)/2;
+    studio.panY = centerY = (h - (minY+maxY)*minimum)/2;
+    studio.applyTransform();
+    return `${Math.round(minimum*100)}%`;
+  };
+  // Incremental sync, unlike a full cache load, doesn't invoke native fit.
+  const notify = studio.notifyHistoryButtons.bind(studio);
+  let pending = 0;
+  studio.notifyHistoryButtons = () => {
+    notify();
+    if (!dialog.open && !pending) pending = requestAnimationFrame(() => {
+      pending = 0;
+      if (studio.isConnected && !dialog.open) studio.fitViewportToCenter();
+    });
+  };
+
+  // Only the transparent button receives touches; the drawing surface stays inert.
+  const gesture = ([a,b]: TouchList) => {
+    const rect = viewport.getBoundingClientRect();
+    return {x:(a.clientX+b.clientX)/2-rect.left, y:(a.clientY+b.clientY)/2-rect.top,
+      distance:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)};
+  };
+  let start: ReturnType<typeof gesture> | undefined;
+  edit.ontouchstart = e => {
+    if (e.touches.length < 2) return;
+    e.preventDefault(); // Don't synthesize a tap after pinching.
+    start = gesture(e.touches);
+  };
+  edit.ontouchmove = e => {
+    if (!start || e.touches.length !== 2) return;
+    e.preventDefault();
+    const next = gesture(e.touches);
+    const scale = Math.max(minimum, Math.min(minimum*8, studio.scale*next.distance/(start.distance || 1)));
+    const ratio = scale/studio.scale;
+    studio.panX = scale === minimum ? centerX : next.x - (start.x-studio.panX)*ratio;
+    studio.panY = scale === minimum ? centerY : next.y - (start.y-studio.panY)*ratio;
+    studio.scale = scale;
+    studio.applyTransform();
+    start = next;
+  };
+  edit.ontouchend = edit.ontouchcancel = () => { start = undefined; };
   edit.onclick = () => {
     card.inert = false;
     dialog.showModal();
