@@ -12,14 +12,25 @@ require('node:test')('room media and shared whiteboard', async t => {
   const rooms = views.filter(v => !v.subview);
   assert.equal(rooms.length, 9);
   for (const room of rooms) {
-    const [media, board] = room.sections.at(-1).cards.slice(-2);
+    const home = room.path === 'home';
+    const media = home ? room.sections[0].cards.at(-1) : room.sections.at(-1).cards.at(-2);
+    const board = room.sections.at(-1).cards.at(-1);
+    if (home) {
+      const [controls, agenda, canvas] = room.sections;
+      assert.equal(controls.cards[0].entity, 'weather.exterior_pirate_weather');
+      assert.equal(agenda.column_span, 2);
+      assert.equal(agenda.cards[0].type, 'custom:calendar-card-pro');
+      assert.equal(agenda.cards[0].entities[0].entity, 'calendar.family');
+      assert.equal(agenda.cards[0].todo_lists[0].entity, 'todo.reminders');
+      assert.equal(canvas.column_span, 3);
+    }
     assert.equal(media.type, 'tile');
     assert.equal(media.entity, room.path === 'game-room' ? 'media_player.samsung_un65js8000' : 'media_player.family_room');
     for (const prefix of ['', 'icon_']) {
       assert.equal(media[prefix+'tap_action'].action, 'none');
       assert.equal(media[prefix+'hold_action'].action, 'more-info');
     }
-    assert.equal(board.type, 'custom:wall-whiteboard');
+    assert.equal(board.type, home ? 'custom:whiteboard-canvas-card' : 'custom:wall-whiteboard');
   }
   const dir = mkdtempSync(tmpdir()+'/wall-panel-');
   t.after(() => rmSync(dir, {recursive: true, force: true}));

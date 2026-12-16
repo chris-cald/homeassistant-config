@@ -1,8 +1,5 @@
 title: Wall Panel
-# Map these after configuring the integrations in Settings > Devices & services:
-#   calendar.icloud_family          Apple iCloud calendar
-#   todo.icloud_reminders           Apple iCloud Reminders list
-#   sensor.waste_collection_schedule Waste Collection Schedule sensor
+# Storage-mode layout snapshot. Home differs from the other eight room views.
 # The URL selects the room for this tablet only. Tap the room heading to switch.
 
 views:
@@ -13,41 +10,23 @@ views:
       type: sections
       max_columns: 3
       dense_section_placement: true
+    header:
+      layout: responsive
+      badges_position: top
+      badges_wrap: scroll
     sections:
-      - &today
-        type: grid
-        cards:
-          - type: heading
-            heading: Today
-            heading_style: title
-          - type: calendar
-            initial_view: listWeek
-            entities:
-              - calendar.icloud_family
-          - type: todo-list
-            entity: todo.icloud_reminders
-            title: Reminders
-            hide_completed: true
-
-      - &house
-        type: grid
-        cards:
-          - type: heading
-            heading: Home
-            heading_style: title
-          - type: weather-forecast
-            entity: weather.dark_sky
-            forecast_type: daily
-            forecast_slots: 3
-          - type: tile
-            entity: sensor.waste_collection_schedule
-            name: Next collection
-            icon: mdi:trash-can-outline
-            tap_action:
-              action: more-info
-
       - type: grid
         cards:
+          - type: weather-forecast
+            entity: weather.exterior_pirate_weather
+            show_current: true
+            show_forecast: true
+            forecast_type: hourly
+            forecast_slots: 24
+            secondary_info_attribute: wind_speed
+            name:
+              - type: device
+              - type: entity
           - <<: &room_heading
               type: heading
               heading_style: title
@@ -105,9 +84,59 @@ views:
               grid_options: {columns: full}
             name: Music · Family Room
             entity: media_player.family_room
-          - &whiteboard
-            type: custom:wall-whiteboard
-            grid_options: {columns: full, rows: auto}
+
+      - type: grid
+        column_span: 2
+        cards:
+          - type: custom:calendar-card-pro
+            config_version: 6
+            entities:
+              - entity: calendar.family
+                accent_color: home-assistant
+            days_to_show: 3
+            vertical_line_width: 3px
+            event_gap: 3px
+            event_spacing: 3px
+            day_font_size: 24px
+            event_background_opacity: 12
+            show_location: false
+            weather_entity: weather.exterior_pirate_weather
+            todo_lists:
+              - entity: todo.reminders
+                label: home-assistant
+                link_calendar: calendar.family
+            todos:
+              view_in: full_size
+            toolbar:
+              refresh: false
+            overlay:
+              view: month
+              toolbar:
+                view_switcher_layouts: [list, column, grid, month]
+                legend: chips
+
+      - type: grid
+        column_span: 3
+        cards:
+          - type: custom:whiteboard-canvas-card
+            title: Canvas Studio
+            enable_printing: false
+            printer_ip: ""
+            printer_port: 631
+            print_mode: ipp
+            ha_print_service: notify.printer
+            gateway_url: ""
+            canvas_bg: blank
+            confirm_discard: true
+            height: 560
+            max_history_items: 30
+            sync_channel: canvas_studio
+            enable_sync: true
+            theme_mode: auto
+            hide_header: true
+            full_height: true
+            smart_contrast: true
+            grid_options: {columns: full, rows: 5}
 
   - title: Choose a room
     path: rooms
@@ -167,8 +196,36 @@ views:
     title: Kitchen
     path: kitchen
     sections:
-      - *today
-      - *house
+      - &today
+        type: grid
+        cards:
+          - type: heading
+            heading: Today
+            heading_style: title
+          - type: calendar
+            initial_view: listWeek
+            entities:
+              - calendar.icloud_family
+          - type: todo-list
+            entity: todo.icloud_reminders
+            title: Reminders
+            hide_completed: true
+      - &house
+        type: grid
+        cards:
+          - type: heading
+            heading: Home
+            heading_style: title
+          - type: weather-forecast
+            entity: weather.dark_sky
+            forecast_type: daily
+            forecast_slots: 3
+          - type: tile
+            entity: sensor.waste_collection_schedule
+            name: Next collection
+            icon: mdi:trash-can-outline
+            tap_action:
+              action: more-info
       - type: grid
         cards:
           - {<<: *room_heading, heading: Kitchen}
@@ -179,7 +236,9 @@ views:
               - *alarm
               - *away
           - *music
-          - *whiteboard
+          - &whiteboard
+            type: custom:wall-whiteboard
+            grid_options: {columns: full, rows: auto}
 
   - <<: *room_view
     title: Dining Room
