@@ -39,6 +39,12 @@ Edit icons directly on the native Home header badges. `sensor.wall_trash` and `s
 
 Run `CANVAS_JS=/path/to/whiteboard-canvas-card.js node --test dashboards/wall-panel.test.cjs` with Ruby, TypeScript, Playwright and Chromium available. To exercise HA in a temporary directory, pass a JSON array of the package and dashboard YAML strings on stdin to `dashboards/test_wall_day.py` in the HA container with WCS installed. Build with `tsc --strict --target ES2022 --outDir /tmp/wall-build dashboards/wall-*.ts`. Deploy generated JS to `/config/hass/www/` (never Git), not note data. The original `wall-whiteboard.js` uses `extra_module_url`; register `/local/wall-canvas.js?v=3` as a dashboard JavaScript module. Bump resource versions on upgrades.
 
+## Temporary CalDAV trial
+
+`patches/caldav-2026.12.2.patch` is for the **built-in** integration in HA 2026.12.2 with `caldav==3.7.0a0`, not `/config`. Token-capable config-entry calendars check for changes every minute; idle checks skip full searches until hourly reconciliation. This increases request count. YAML and unsupported calendars retain the 15-minute interval. The wall badge schedule is unchanged.
+
+The two patched Python files live only in the container's writable layer. Restarts keep them; container replacement removes them. To roll back, restore the saved `calendar.py` and `coordinator.py` under `/usr/src/homeassistant/homeassistant/components/caldav/`, check configuration and restart HA with maintenance approval. Do not reapply on upgrade without revalidation.
+
 ## Validation baseline
 
 `hass check` currently exits 0, but disables five legacy items with missing device IDs: **Open Gate**, **Close Gate**, **Auto Open Garage**, **Auto Close Garage**, and **Unlock Front Door**. Treat this as an existing baseline and report it during validation; do not silently change it during unrelated work.
