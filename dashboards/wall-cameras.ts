@@ -1,11 +1,11 @@
-// Legacy HA IDs differ from Scrypted device names. No object detector is exposed yet.
+// Blue Iris supplies images and motion. Scrypted ring IDs retain their old room names.
 const cameras = [
-  {name:'Front door', id:'camera.kitchen_doorbird_d101s', bell:'event.kitchen_doorbird_d101s_doorbell',
-    motion:'binary_sensor.kitchen_doorbird_d101s_motion', objects:'', vehicle:''},
-  {name:'Kitchen door', id:'camera.foyer_doorbird_d101s', bell:'event.foyer_doorbird_d101s_doorbell',
-    motion:'binary_sensor.foyer_doorbird_d101s_motion', objects:'', vehicle:''},
-  {name:'Driveway', id:'camera.driveway_camera', bell:'',
-    motion:'binary_sensor.driveway_camera_motion', objects:'', vehicle:''},
+  {name:'Front door', id:'camera.argyle_front_doorbell', bell:'event.kitchen_doorbird_d101s_doorbell',
+    motion:'binary_sensor.argyle_front_doorbell_motion', objects:'', vehicle:''},
+  {name:'Kitchen door', id:'camera.argyle_kitchen_doorbell', bell:'event.foyer_doorbird_d101s_doorbell',
+    motion:'binary_sensor.argyle_kitchen_doorbell_motion', objects:'', vehicle:''},
+  {name:'Driveway', id:'camera.argyle_driveway_overview', bell:'',
+    motion:'binary_sensor.argyle_driveway_overview_motion', objects:'', vehicle:''},
 ];
 type Camera = typeof cameras[number];
 type State = {state:string; last_changed?:string; attributes:{event_type?:string}};

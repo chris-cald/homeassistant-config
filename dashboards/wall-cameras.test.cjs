@@ -78,21 +78,25 @@ async function panel(t, path='/wall-panel/home', installed=false) {
     edit:page.getByRole('button',{name:'Edit Canvas Studio'}), cameras:page.locator('wall-cameras')};
 }
 
-test('installed Scrypted names follow devices rather than legacy room IDs', async t => {
+test('Blue Iris motion and Scrypted rings show the matching Blue Iris camera', async t => {
   const {page,cameras,requests} = await panel(t,'/wall-panel/home',true);
-  for (const [id,name] of [['kitchen_doorbird_d101s','Front door'],['foyer_doorbird_d101s','Kitchen door'],['driveway_camera','Driveway']]) {
-    await page.evaluate(id => update({
+  for (const [id,name,bell] of [
+    ['argyle_front_doorbell','Front door','event.kitchen_doorbird_d101s_doorbell'],
+    ['argyle_kitchen_doorbell','Kitchen door','event.foyer_doorbird_d101s_doorbell'],
+    ['argyle_driveway_overview','Driveway',null]
+  ]) {
+    await page.evaluate(([id,bell]) => update({
       ['camera.'+id]:{state:'idle',attributes:{}},
-      ['event.'+id+'_doorbell']:{state:'unknown',attributes:{}},
+      ...(bell && {[bell]:{state:'unknown',attributes:{}}}),
       ['binary_sensor.'+id+'_motion']:{state:'off',last_changed:stamp(),attributes:{}}
-    }),id);
+    }),[id,bell]);
     await page.clock.fastForward(1000);
     await page.evaluate(id => update({['binary_sensor.'+id+'_motion']:{state:'on',last_changed:stamp(),attributes:{}}}),id);
     await cameras.getByRole('img',{name}).waitFor();
     assert.equal(requests.at(-1),'/api/camera_proxy/camera.'+id);
-    if (id!=='driveway_camera') {
+    if (bell) {
       await page.clock.fastForward(1000);
-      await page.evaluate(id => update({['event.'+id+'_doorbell']:{state:stamp(),attributes:{event_type:'ring'}}}),id);
+      await page.evaluate(bell => update({[bell]:{state:stamp(),attributes:{event_type:'ring'}}}),bell);
       await cameras.getByText('Doorbell · '+name+' · Snapshot').waitFor();
       await cameras.getByRole('img',{name}).waitFor();
       assert.equal(requests.at(-1),'/api/camera_proxy/camera.'+id);
