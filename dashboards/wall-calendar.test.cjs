@@ -1,0 +1,188 @@
+// CALENDAR_JS=/path/to/calendar-card-pro.js TODOS_JS=/path/to/todos.js node --test dashboards/wall-calendar.test.cjs
+const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+const { mkdtempSync, rmSync } = require('node:fs');
+const { tmpdir } = require('node:os');
+const { chromium } = require('playwright');
+
+require('node:test')('Family agenda filters individual shared events, not calendars', async t => {
+  const dir = mkdtempSync(tmpdir()+'/wall-calendar-');
+  t.after(() => rmSync(dir, {recursive:true, force:true}));
+  execFileSync('tsc', ['--strict', '--target', 'ES2022', '--outDir', dir, 'dashboards/wall-calendar.ts'], {stdio:'inherit'});
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({hasTouch:true, timezoneId:'UTC'});
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.setDefaultTimeout(3000);
+  // The separate to-do plugin isn't bundled in the card. Exercise the native
+  // overlay handoff even when only the main module is supplied.
+  if (!process.env.TODOS_JS) t.diagnostic('No TODOS_JS: testing overlay and to-do routing, not task rendering');
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== 'http://ha.test') return route.abort();
+    if (url.pathname.endsWith('/todos.js')) return process.env.TODOS_JS
+      ? route.fulfill({path:process.env.TODOS_JS,contentType:'text/javascript'}) : route.abort();
+    return route.fulfill({contentType:'text/html', body:'<main style="width:810px"></main>'});
+  });
+  await page.goto('http://ha.test/wall-panel/home');
+  await page.clock.install({time:new Date('2026-04-21T08:00:00Z')});
+  await page.addScriptTag({path:process.env.CALENDAR_JS, type:'module'});
+  await page.evaluate(() => {
+    const event = (summary, hour, description='', location='') => ({summary, description, location,
+      start:{dateTime:`2026-04-21T${hour}:00:00Z`}, end:{dateTime:`2026-04-21T${hour}:30:00Z`}});
+    const data = {
+      'calendar.family':[
+        event('Shared','09'), event('Chris rehearsal','10','','Zoom meeting'),
+        event('Practice','11','With MELANIE and Chris.','Stadium'), event('Christmas','12','','Town Hall'),
+        event('Delivery','14','','Our House'), event('Lesson','15','','https://example.invalid'),
+        event('Near','16','','geo:0, 0.003'), event('Far','17','','0, 0.005'),
+        event('Stay','18','','porch'), event('Errand','19','','Library')
+      ],
+      'calendar.miles':[event('Recital','13')]
+    };
+    const people = ['chris','melanie','jackson','miles','connor','sydney'];
+    const states = Object.fromEntries([...Object.keys(data), ...people.map(p => `person.${p}`)].map(entity_id => [entity_id,
+      {entity_id, state:'on', attributes:{friendly_name:entity_id.split('.')[1], supported_features:1}}]));
+    states['todo.reminders'] = {entity_id:'todo.reminders',state:'1',attributes:{friendly_name:'Reminders'}};
+    const connection = {
+      async subscribeMessage(push,{type,entity_id}) {
+        if (type === 'todo/item/subscribe' && entity_id === 'todo.reminders') {
+          window.remind = summary => push({items:[{uid:'task',summary,status:'needs_action',due:'2026-04-21'}]});
+          remind('Pack lunch');
+        } else if (type === 'calendar/event/subscribe') {
+          push({events:data[entity_id].map(e => ({...e,start:e.start.dateTime,end:e.end.dateTime}))});
+        } else throw Error(`Unexpected subscription ${type} ${entity_id}`);
+        return () => {};
+      }
+    };
+    window.dialogs = [];
+    window.addEventListener('show-dialog', ({detail}) => {
+      dialogs.push({tag:detail.dialogTag,todos:detail.dialogParams.todos?.setup.reachable});
+      if (detail.dialogTag === 'calendar-card-pro-overlay') {
+        const overlay = document.createElement(detail.dialogTag);
+        overlay.hass = root.firstElementChild.hass;
+        document.body.append(overlay);
+        overlay.showDialog(detail.dialogParams);
+      }
+    });
+    for (const [key,longitude] of [['home',0],['Porch',0.001],['Library',0.02]]) {
+      states['zone.'+key.toLowerCase()] = {attributes:{friendly_name:key,latitude:0,longitude}};
+    }
+    const root = document.querySelector('main').attachShadow({mode:'open'});
+    window.mount = (entities=Object.keys(data), options={}) => {
+      const card = document.createElement('calendar-card-pro');
+      card.setConfig({type:'custom:calendar-card-pro', config_version:6, title:'Family calendar', view:'column',
+        entities:entities.map(entity => ({entity})), column:{days_to_show:3}, card_height:'440px',
+        todo_lists:[{entity:'todo.reminders',link_calendar:'calendar.family'}], todos:{view_in:'full_size'},
+        overlay:{view:'month',toolbar:{view_switcher_layouts:['month','todos']}},
+        tap_action:{action:'overlay'}, hold_action:{action:'add-event'}, ...options});
+      card.hass = {states, connection, locale:{language:'en'}, config:{time_zone:'UTC'}, localize:() => '',
+        callApi:async (_,path) => data[path.split(/[/?]/)[1]]};
+      root.replaceChildren(card);
+    };
+    mount();
+  });
+  const rows = page.locator('.column-events');
+  const shown = async () => (await rows.allInnerTexts()).join(' ');
+  await rows.getByText('Shared',{exact:true}).waitFor();
+  await page.addScriptTag({path:dir+'/wall-calendar.js', type:'module'});
+  const chip = name => page.getByRole('button',{name, exact:true});
+  const bar = page.getByRole('group',{name:/Filter events/});
+  assert.match(await shown(),/Christmas/);
+  await bar.getByText('Next in 1h',{exact:true}).waitFor();
+  assert.equal(await bar.evaluate(el => el.scrollWidth <= el.clientWidth && el.offsetHeight === 48),true);
+  assert.equal((await page.locator('ha-card').boundingBox()).height,440);
+  const reminder = text => page.locator('.todo-row').getByText(text,{exact:true}).first();
+  if (process.env.TODOS_JS) await reminder('Pack lunch').waitFor();
+  await chip('Mentions Melanie').tap();
+  assert.equal(await chip('Mentions Melanie').getAttribute('aria-pressed'),'true');
+  if (process.env.TODOS_JS) {
+    await page.evaluate(() => remind('Pack snacks'));
+    await reminder('Pack snacks').waitFor();
+  }
+  assert.match(await shown(),/Practice/);
+  assert.doesNotMatch(await shown(),/Chris rehearsal|Shared/);
+  await chip('Mentions Melanie').tap();
+  assert.equal(await chip('Mentions Melanie').getAttribute('aria-pressed'),'false');
+  if (process.env.TODOS_JS) assert.ok(await reminder('Pack snacks').isVisible());
+  assert.match(await shown(),/Shared/);
+  await chip('Mentions Chris').tap();
+  await bar.getByText('Next in 2h',{exact:true}).waitFor();
+  assert.match(await shown(),/Chris rehearsal/);
+  assert.match(await shown(),/Practice/);
+  assert.doesNotMatch(await shown(),/Christmas|Shared|Recital/);
+  await chip('Mentions Miles or on Miles calendar').tap();
+  assert.match(await shown(),/Recital/);
+  assert.match(await shown(),/Practice/);
+  await chip('Car').tap();
+  assert.match(await shown(),/Practice/);
+  assert.doesNotMatch(await shown(),/Recital|Chris rehearsal|Christmas/);
+  await chip('All').tap();
+  assert.match(await shown(),/Shared/);
+  await chip('Car').press('Enter');
+  const away = await shown();
+  for (const title of ['Christmas','Far','Errand','Practice']) assert.ok(away.includes(title), title);
+  assert.doesNotMatch(away,/Shared|Chris rehearsal|Recital|Delivery|Lesson|Near|Stay/);
+  await bar.getByText('Next in 3h',{exact:true}).waitFor();
+  await page.clock.fastForward(4*60000);
+  await bar.getByText('Next in 2h 56m',{exact:true}).waitFor();
+  await chip('Mentions Sydney').tap();
+  assert.doesNotMatch(await bar.innerText(),/Next in/);
+  if (process.env.TODOS_JS) assert.ok(await reminder('Pack snacks').isVisible());
+  await page.clock.fastForward(2*60000);
+  assert.equal(await chip('Car').getAttribute('aria-pressed'),'true');
+  await page.clock.fastForward(3*60000);
+  await rows.getByText('Shared',{exact:true}).waitFor();
+  assert.equal(await chip('All').getAttribute('aria-pressed'),'true');
+  assert.deepEqual(await page.evaluate(() => dialogs),[],'chips never fire the card actions');
+  const header = page.locator('.card-header');
+  await chip('Car').tap();
+  await header.tap();
+  assert.equal(await page.evaluate(() => dialogs[0]?.tag),'calendar-card-pro-overlay');
+  assert.equal(await page.evaluate(() => dialogs[0]?.todos),true);
+  const overlay = page.locator('calendar-card-pro-overlay');
+  await overlay.getByText('Shared',{exact:true}).first().waitFor();
+  if (process.env.TODOS_JS) await overlay.locator('.todo-row').getByText('Pack snacks',{exact:true}).first().waitFor();
+  assert.equal(await overlay.locator('.wall-filters').count(),0);
+  await overlay.evaluate(el => el.remove());
+  assert.doesNotMatch(await shown(),/Shared/);
+  await header.click({delay:700});
+  assert.equal(await page.evaluate(() => dialogs[1]?.tag),'calendar-card-pro-event-popover');
+  const navigate = path => page.evaluate(path => {
+    history.pushState(null,'',path);
+    window.dispatchEvent(new Event('location-changed'));
+  },path);
+  await navigate('/wall-panel/kitchen');
+  await bar.waitFor({state:'detached'});
+  await rows.getByText('Shared',{exact:true}).waitFor();
+  await navigate('/wall-panel');
+  await page.evaluate(() => mount());
+  await chip('All').waitFor();
+  await rows.getByText('Shared',{exact:true}).waitFor();
+  await chip('Car').tap();
+  assert.doesNotMatch(await shown(),/Shared/);
+  // The plugin can schedule another render immediately after header loss.
+  // Trigger the render directly rather than racing the disappearing controls.
+  await page.locator('calendar-card-pro').evaluate(card => {
+    card.shadowRoot.querySelector('.header-container').remove();
+    card.requestUpdate();
+  });
+  await bar.waitFor({state:'detached'});
+  await rows.getByText('Shared',{exact:true}).waitFor();
+  await page.evaluate(() => mount(undefined,{hide_when_empty:true,todo_lists:[]}));
+  await rows.getByText('Shared',{exact:true}).waitFor();
+  assert.equal(await bar.count(),0);
+  await page.evaluate(() => mount());
+  await chip('All').waitFor();
+  await page.locator('calendar-card-pro').evaluate(card => card.editMode = true);
+  await bar.waitFor({state:'detached'});
+  await page.evaluate(() => mount(['calendar.miles']));
+  await rows.getByText('Recital',{exact:true}).waitFor();
+  assert.equal(await bar.count(),0);
+  await navigate('/other/home');
+  await page.evaluate(() => mount());
+  await rows.getByText('Shared',{exact:true}).waitFor();
+  assert.equal(await bar.count(),0);
+  assert.deepEqual(errors,[]);
+});

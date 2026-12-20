@@ -1,0 +1,188 @@
+// Calendar Card Pro 7.0.0: the legend toggles whole entities, not events.
+// Filter its visible-event projection, never the data used for sync or editing.
+export {};
+type Entry = {summary?:string; description?:string; location?:string; _entityId:string;
+  start?:{dateTime?:string}; _sourceStart?:{dateTime?:string}};
+type Place = {friendly_name?:string; latitude?:number; longitude?:number};
+type States = Record<string, {attributes:Place}>;
+type Agenda = HTMLElement & {
+  config?: {entities: (string | {entity:string})[]; hide_when_empty?:boolean};
+  hass?: {states:States};
+  preview:boolean; editMode:boolean; overlayFrame?:object;
+  groupedEvents: {events: Entry[]}[];
+  addController(controller:{hostConnected():void; hostUpdated():void; hostDisconnected():void}):void;
+  requestUpdate():void;
+};
+const people = ['chris','melanie','jackson','miles','connor','sydney'];
+const home = /^\/wall-panel(?:\/home)?\/?$/;
+function family(card: Agenda) {
+  const ids = card.config?.entities?.map(e => typeof e === 'string' ? e : e.entity);
+  // A zero-match selection must never hide the reset control.
+  return home.test(location.pathname) && !card.preview && !card.editMode && !card.overlayFrame && !card.config?.hide_when_empty &&
+    ids?.includes('calendar.family') && ids.every(id => id === 'calendar.family' || id === 'calendar.miles');
+}
+
+// Same local location rule as packages/wall_day.yaml. Never geocode an address.
+function needsCar(location: string, home: Place | undefined, zones: Map<string,Place>) {
+  const loc = location.trim().toLowerCase();
+  if (!loc || ['home','house','our house','our home','home office','at home'].includes(loc) ||
+      /https?:\/\/|\b(virtual|online|zoom|webex|facetime|teams|google meet|phone|teleconference|remote)\b/.test(loc)) return false;
+  const point = loc.match(/^(?:geo:)?(-?[0-9.]+)\s*,\s*(-?[0-9.]+)$/);
+  const target = point && Math.abs(+point[1]) <= 90 && Math.abs(+point[2]) <= 180
+    ? {latitude:+point[1],longitude:+point[2]} : zones.get(loc);
+  if (home?.latitude == null || home.longitude == null || target?.latitude == null || target.longitude == null) return true;
+  const rad = Math.PI/180;
+  const a = Math.sin((target.latitude-home.latitude)*rad/2)**2 + Math.cos(home.latitude*rad)*
+    Math.cos(target.latitude*rad)*Math.sin((target.longitude-home.longitude)*rad/2)**2;
+  return a > Math.sin(0.25/(2*3959))**2; // Haversine, 0.25 miles from zone.home.
+}
+
+function filters(card: Agenda, visible: () => Entry[]) {
+  const selected = new Set<string>();
+  const bar = document.createElement('div');
+  bar.className = 'wall-filters';
+  bar.setAttribute('role','group');
+  bar.setAttribute('aria-label','Filter events by name mentions, not confirmed attendees');
+  bar.innerHTML = `<style>
+    .wall-filters {display:flex;align-items:center;gap:6px;position:relative;z-index:1;flex:none;
+      overflow-x:auto;white-space:nowrap;padding:2px;font:500 14px/1.2 sans-serif}
+    .wall-filters button {flex:none;min-width:44px;height:44px;padding:0 10px;cursor:pointer;
+      border-radius:22px;border:1px solid var(--divider-color,#999);background:none;color:inherit;font:inherit}
+    .wall-filters button[aria-label] {min-width:66px}
+    .wall-filters button[aria-pressed=true] {background:var(--primary-text-color,#176b69);color:var(--card-background-color,white);font-weight:bold}
+    .wall-filters b {display:block;font-size:16px}
+    .wall-filters small {display:block;font-size:12px}
+    .wall-filters span {margin-inline-start:auto;font-variant-numeric:tabular-nums}
+  </style>`;
+  for (const type of ['click','keydown','keyup','pointerdown','pointerup']) bar.addEventListener(type, e => e.stopPropagation());
+  const buttons = new Map<string,HTMLButtonElement>();
+  let idle = 0;
+  const activity = () => {
+    clearTimeout(idle);
+    if (selected.size) idle = window.setTimeout(() => { selected.clear(); update(); }, 5*60000);
+  };
+  const update = () => {
+    activity();
+    for (const [id,b] of buttons) b.setAttribute('aria-pressed',String(id ? selected.has(id) : !selected.size));
+    card.requestUpdate();
+  };
+  for (const id of ['', ...people, 'car']) {
+    const button = document.createElement('button');
+    const name = id ? id[0].toUpperCase()+id.slice(1) : 'All';
+    button.textContent = name;
+    if (id && id !== 'car') {
+      if (id === people[0]) bar.append('Mentions');
+      const initials = document.createElement('b');
+      initials.textContent = name.slice(0,/^[cm]/.test(id) ? 2 : 1);
+      const label = document.createElement('small');
+      label.textContent = name;
+      button.replaceChildren(initials,label);
+      button.title = `Mentions ${name}`+(id === 'miles' ? ' or on Miles calendar' : '');
+      button.setAttribute('aria-label',button.title);
+    }
+    button.onclick = () => {
+      if (!id) selected.clear();
+      else if (!selected.delete(id)) selected.add(id);
+      update();
+    };
+    buttons.set(id,button);
+    bar.append(button);
+  }
+  // In this build groupedEvents reads Ih after native calendar visibility,
+  // before day splitting, deduplication and layout. All returns the original array.
+  Object.defineProperty(card,'Ih',{configurable:true,get() {
+    const events = visible();
+    if (!selected.size || !family(card) || !Array.isArray(events)) return events;
+    const states = card.hass?.states ?? {};
+    const car = selected.has('car');
+    const zones = new Map<string,Place>();
+    if (car) for (const id in states) {
+      if (!id.startsWith('zone.')) continue;
+      const zone = states[id].attributes;
+      if (zone.friendly_name) zones.set(zone.friendly_name.toLowerCase(),zone);
+    }
+    const names = people.filter(id => selected.has(id)).map(id =>
+      states[`person.${id}`]?.attributes.friendly_name?.toLowerCase().split(/\s+/)[0] || id);
+    return events.filter(event => {
+      if (car && !needsCar(event.location ?? '',states['zone.home']?.attributes,zones)) return false;
+      if (!names.length || (selected.has('miles') && event._entityId === 'calendar.miles')) return true;
+      const words = `${event.summary ?? ''} ${event.description ?? ''}`.toLowerCase().match(/[\p{L}\p{N}_]+/gu);
+      return names.some(name => words?.includes(name));
+    });
+  }});
+  const next = document.createElement('span');
+  bar.append(next);
+  const countdown = () => {
+    const now = Date.now();
+    let start = Infinity;
+    for (const day of card.groupedEvents) for (const event of day.events) {
+      const time = Date.parse((event._sourceStart ?? event.start)?.dateTime ?? '');
+      if (time > now && time < start) start = time;
+    }
+    const minutes = Math.ceil((start-now)/60000);
+    const hours = Math.floor(minutes/60), rest = minutes%60;
+    next.textContent = isFinite(start) ? `Next in ${[hours && hours+'h',rest && rest+'m'].filter(Boolean).join(' ')}` : '';
+  };
+  window.addEventListener('pointerdown',activity,true);
+  window.addEventListener('keydown',activity,true);
+  const tick = setInterval(countdown,60000);
+  update();
+  return {bar,countdown,remove() {
+    clearInterval(tick);
+    clearTimeout(idle);
+    window.removeEventListener('pointerdown',activity,true);
+    window.removeEventListener('keydown',activity,true);
+    bar.remove();
+    Reflect.deleteProperty(card,'Ih');
+    if (card.isConnected && selected.size) card.requestUpdate();
+  }};
+}
+
+customElements.whenDefined('calendar-card-pro').then(ctor => {
+  const Card = ctor as typeof ctor & {addInitializer(fn:(card:Agenda)=>void):void};
+  const visible = Object.getOwnPropertyDescriptor(Card.prototype,'Ih')?.get;
+  const grouped = Object.getOwnPropertyDescriptor(Card.prototype,'groupedEvents')?.get;
+  if (!visible?.toString().includes('this.events.filter') || !grouped?.toString().includes('this.Ih') ||
+      typeof Card.addInitializer !== 'function' || typeof Card.prototype.addController !== 'function' ||
+      typeof Card.prototype.requestUpdate !== 'function') return;
+  function attach(card: Agenda) {
+    let row: ReturnType<typeof filters> | undefined;
+    const route = () => {
+      if (row || family(card)) card.requestUpdate();
+    };
+    card.addController({
+      hostConnected() {
+        window.addEventListener('location-changed',route);
+        window.addEventListener('popstate',route);
+        route();
+      },
+      hostUpdated() {
+        const header = card.isConnected && family(card) && card.shadowRoot?.querySelector('ha-card.calendar-card-pro > .header-container');
+        if (!header) {
+          row?.remove();
+          row = undefined;
+          return;
+        }
+        if (!row && (Object.hasOwn(card,'Ih') || !Object.isExtensible(card))) return;
+        row ??= filters(card,visible!.bind(card));
+        if (header.nextElementSibling !== row.bar) header.after(row.bar);
+        row.countdown();
+      },
+      hostDisconnected() {
+        window.removeEventListener('location-changed',route);
+        window.removeEventListener('popstate',route);
+        row?.remove();
+        row = undefined;
+      }
+    });
+  }
+  Card.addInitializer(attach);
+  // The dashboard may already be mounted when this resource loads.
+  function visit(root:Document | ShadowRoot) {
+    for (const el of root.querySelectorAll('*')) {
+      if (el instanceof Card) attach(el as Agenda);
+      else if (el.shadowRoot) visit(el.shadowRoot);
+    }
+  }
+  if (home.test(location.pathname)) visit(document);
+});
