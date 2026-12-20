@@ -74,10 +74,10 @@ views:
       - type: markdown
         view_layout: {grid-area: waste}
         content: |-
-          {% for kind in ['trash', 'recycling'] %}
-            {% set days = states('sensor.wall_' ~ kind) | int(-1) %}
+          {% for kind in ['trash', 'recycling'] -%}
+            {% set days = states('sensor.wall_' ~ kind) | int(-1) -%}
             **{{ kind | title }}** {{ 'Today' if days == 0 else 'Tomorrow' if days == 1 else days ~ ' days' if days > 1 else '—' }}{{ ' · ' if not loop.last }}
-          {% endfor %}
+          {%- endfor %}
         card_mod: *paper
       - type: custom:auto-entities
         view_layout: {grid-area: indicators}
@@ -112,10 +112,10 @@ views:
             link_calendar: calendar.family
         todos: {view_in: full_size}
         weather_entity: weather.exterior_pirate_weather
+        show_past_events: true
+        show_empty_days: true
         column:
           card_height: 58dvh
-          show_past_events: true
-          show_empty_days: true
           day_font_size: 28px
           weekday_font_size: 16px
           event_font_size: 17px

@@ -29,7 +29,13 @@ test('Home keeps room navigation, controls and three-day family agenda', () => {
   assert.ok(home.cards.some(c => c.entity === 'climate.downstairs_2'));
   const calendar = find('custom:calendar-card-pro');
   assert.equal(calendar.view, 'column');
-  assert.equal(calendar.column?.days_to_show ?? calendar.days_to_show, 3);
+  // Calendar Card Pro switches to list on narrow screens.
+  for (const mode of ['column', 'list']) {
+    const agenda = {...calendar, ...calendar[mode]};
+    assert.equal(agenda.days_to_show, 3);
+    assert.equal(agenda.show_empty_days, true);
+    assert.equal(agenda.show_past_events, true);
+  }
   assert.deepEqual(calendar.entities.map(c => c.entity), ['calendar.family', 'calendar.miles']);
   assert.equal(calendar.todo_lists[0].entity, 'todo.reminders');
   assert.equal(calendar.tap_action.action, 'overlay');
