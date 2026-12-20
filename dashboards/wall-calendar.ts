@@ -6,18 +6,19 @@ type Entry = {summary?:string; description?:string; location?:string; _entityId:
 type Place = {friendly_name?:string; latitude?:number; longitude?:number};
 type States = Record<string, {attributes:Place}>;
 type Agenda = HTMLElement & {
-  config?: {entities: (string | {entity:string})[]};
+  config?: {entities: (string | {entity:string})[]; hide_when_empty?:boolean};
   hass?: {states:States};
   preview:boolean; editMode:boolean; overlayFrame?:object;
   groupedEvents: {events: Entry[]}[];
-  addController(controller:{hostUpdated():void; hostDisconnected():void}):void;
+  addController(controller:{hostConnected():void; hostUpdated():void; hostDisconnected():void}):void;
   requestUpdate():void;
 };
 const people = ['chris','melanie','jackson','miles','connor','sydney'];
 const home = /^\/wall-panel(?:\/home)?\/?$/;
 function family(card: Agenda) {
   const ids = card.config?.entities?.map(e => typeof e === 'string' ? e : e.entity);
-  return home.test(location.pathname) && !card.preview && !card.editMode && !card.overlayFrame &&
+  // A zero-match selection must never hide the reset control.
+  return home.test(location.pathname) && !card.preview && !card.editMode && !card.overlayFrame && !card.config?.hide_when_empty &&
     ids?.includes('calendar.family') && ids.every(id => id === 'calendar.family' || id === 'calendar.miles');
 }
 
@@ -47,7 +48,8 @@ function filters(card: Agenda, visible: () => Entry[]) {
       overflow-x:auto;white-space:nowrap;padding:2px;font:500 14px/1.2 sans-serif}
     .wall-filters button {flex:none;min-width:44px;height:44px;padding:0 10px;cursor:pointer;
       border-radius:22px;border:1px solid var(--divider-color,#999);background:none;color:inherit;font:inherit}
-    .wall-filters button[aria-pressed=true] {background:var(--primary-color,#176b69);color:var(--text-primary-color,white);font-weight:bold}
+    .wall-filters button[aria-label] {min-width:66px}
+    .wall-filters button[aria-pressed=true] {background:var(--primary-text-color,#176b69);color:var(--card-background-color,white);font-weight:bold}
     .wall-filters b {display:block;font-size:16px}
     .wall-filters small {display:block;font-size:12px}
     .wall-filters span {margin-inline-start:auto;font-variant-numeric:tabular-nums}
@@ -71,7 +73,7 @@ function filters(card: Agenda, visible: () => Entry[]) {
     if (id && id !== 'car') {
       if (id === people[0]) bar.append('Mentions');
       const initials = document.createElement('b');
-      initials.textContent = name.slice(0,id.startsWith('c') ? 2 : 1);
+      initials.textContent = name.slice(0,/^[cm]/.test(id) ? 2 : 1);
       const label = document.createElement('small');
       label.textContent = name;
       button.replaceChildren(initials,label);
@@ -86,6 +88,8 @@ function filters(card: Agenda, visible: () => Entry[]) {
     buttons.set(id,button);
     bar.append(button);
   }
+  // In this build groupedEvents reads Ih after native calendar visibility,
+  // before day splitting, deduplication and layout. All returns the original array.
   Object.defineProperty(card,'Ih',{configurable:true,get() {
     const events = visible();
     if (!selected.size || !family(card) || !Array.isArray(events)) return events;
@@ -130,6 +134,7 @@ function filters(card: Agenda, visible: () => Entry[]) {
     window.removeEventListener('keydown',activity,true);
     bar.remove();
     Reflect.deleteProperty(card,'Ih');
+    if (card.isConnected && selected.size) card.requestUpdate();
   }};
 }
 
@@ -138,22 +143,38 @@ customElements.whenDefined('calendar-card-pro').then(ctor => {
   const visible = Object.getOwnPropertyDescriptor(Card.prototype,'Ih')?.get;
   const grouped = Object.getOwnPropertyDescriptor(Card.prototype,'groupedEvents')?.get;
   if (!visible?.toString().includes('this.events.filter') || !grouped?.toString().includes('this.Ih') ||
-      typeof Card.addInitializer !== 'function' || typeof Card.prototype.addController !== 'function') return;
+      typeof Card.addInitializer !== 'function' || typeof Card.prototype.addController !== 'function' ||
+      typeof Card.prototype.requestUpdate !== 'function') return;
   function attach(card: Agenda) {
     let row: ReturnType<typeof filters> | undefined;
-    const remove = () => {
-      row?.remove();
-      row = undefined;
+    const route = () => {
+      if (row || family(card)) card.requestUpdate();
     };
-    const sync = () => {
-      const header = family(card) && card.shadowRoot?.querySelector('ha-card.calendar-card-pro > .header-container');
-      if (!header) return remove();
-      row ??= filters(card,visible!.bind(card));
-      if (header.nextElementSibling !== row.bar) header.after(row.bar);
-      row.countdown();
-    };
-    card.addController({hostUpdated:sync,hostDisconnected:remove});
-    if (card.isConnected) sync();
+    card.addController({
+      hostConnected() {
+        window.addEventListener('location-changed',route);
+        window.addEventListener('popstate',route);
+        route();
+      },
+      hostUpdated() {
+        const header = card.isConnected && family(card) && card.shadowRoot?.querySelector('ha-card.calendar-card-pro > .header-container');
+        if (!header) {
+          row?.remove();
+          row = undefined;
+          return;
+        }
+        if (!row && (Object.hasOwn(card,'Ih') || !Object.isExtensible(card))) return;
+        row ??= filters(card,visible!.bind(card));
+        if (header.nextElementSibling !== row.bar) header.after(row.bar);
+        row.countdown();
+      },
+      hostDisconnected() {
+        window.removeEventListener('location-changed',route);
+        window.removeEventListener('popstate',route);
+        row?.remove();
+        row = undefined;
+      }
+    });
   }
   Card.addInitializer(attach);
   // The dashboard may already be mounted when this resource loads.
