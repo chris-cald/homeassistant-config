@@ -9,43 +9,138 @@ views:
   - title: Home
     path: home
     icon: mdi:home
-    <<: &standby
-      type: sections
-      max_columns: 3
-      dense_section_placement: true
-    header:
-      layout: center
-      badges_position: top
-      badges_wrap: scroll
-    badges: []
-    sections:
-    - type: grid
-      column_span: 3
-      cards:
-      - type: heading
-        heading_style: subtitle
-        tap_action:
-          action: navigate
-          navigation_path: "/wall-panel/rooms"
-        heading: Family Room
-        badges:
-        - type: entity
+    type: custom:grid-layout
+    background: 'color-mix(in srgb, var(--primary-background-color) 86%, #b69d78)'
+    layout:
+      margin: 8px
+      padding: 0px
+      grid-template-columns: minmax(0, 31fr) minmax(0, 44fr) minmax(0, 25fr)
+      grid-template-areas: |
+        "room       agenda agenda"
+        "clock      agenda agenda"
+        "weather    agenda agenda"
+        "waste      agenda agenda"
+        "indicators agenda agenda"
+        "music      canvas lights"
+        "music      canvas climate"
+      mediaquery:
+        '(max-width: 1050px)':
+          grid-template-columns: minmax(0, 1fr)
+          grid-template-areas: |
+            "room"
+            "clock"
+            "weather"
+            "waste"
+            "indicators"
+            "agenda"
+            "music"
+            "canvas"
+            "lights"
+            "climate"
+    cards:
+      - type: tile
+        view_layout: {grid-area: room}
+        entity: sensor.family_room_temperature
+        name: Family Room
+        icon: mdi:chevron-down
+        tap_action: &rooms {action: navigate, navigation_path: /wall-panel/rooms}
+        icon_tap_action: *rooms
+        card_mod: &paper
+          style: |
+            ha-card {
+              --ha-card-border-radius: 22px;
+              --ha-card-border-width: 0px;
+              --ha-card-background: color-mix(in srgb, var(--card-background-color) 94%, #e8c998);
+              --primary-color: #487e72;
+              --ha-tile-info-primary-font-size: 19px;
+              --ha-tile-info-secondary-font-size: 16px;
+            }
+      - type: clock
+        view_layout: {grid-area: clock}
+        clock_size: medium
+        show_seconds: false
+        card_mod: *paper
+      - type: weather-forecast
+        view_layout: {grid-area: weather}
+        entity: weather.exterior_pirate_weather
+        show_current: true
+        show_forecast: true
+        forecast_type: hourly
+        forecast_slots: 4
+        secondary_info_attribute: wind_speed
+        name: ''
+        tap_action: {action: more-info}
+        card_mod: *paper
+      - type: markdown
+        view_layout: {grid-area: waste}
+        content: |-
+          {% for kind in ['trash', 'recycling'] %}
+            {% set days = states('sensor.wall_' ~ kind) | int(-1) %}
+            **{{ kind | title }}** {{ 'Today' if days == 0 else 'Tomorrow' if days == 1 else days ~ ' days' if days > 1 else '—' }}{{ ' · ' if not loop.last }}
+          {% endfor %}
+        card_mod: *paper
+      - type: custom:auto-entities
+        view_layout: {grid-area: indicators}
+        card:
+          type: glance
+          show_name: false
           show_state: false
-          show_icon: true
-          entity: light.family_room_group
-          name: ''
-          tap_action:
-            action: toggle
-          hold_action:
-            action: more-info
-        - type: entity
-          show_state: true
-          show_icon: false
-          entity: sensor.family_room_temperature
-          name: ''
-          tap_action:
-            action: more-info
+          columns: 9
+          card_mod: *paper
+        filter:
+          template: |
+            {{ state_attr("binary_sensor.wall_commitments", "resources") }}
+          include:
+            - domain: sensor
+              entity_id: "*trash|*recycling"
+              state: "< 2"
+        show_empty: false
+      - type: custom:calendar-card-pro
+        view_layout: {grid-area: agenda}
+        config_version: 6
+        title: Family calendar
+        view: column
+        days_to_show: 3
+        entities:
+          - entity: calendar.family
+            accent_color: '#488074'
+          - entity: calendar.miles
+            accent_color: '#b27147'
+        todo_lists:
+          - entity: todo.reminders
+            label: Reminders
+            link_calendar: calendar.family
+        todos: {view_in: full_size}
+        weather_entity: weather.exterior_pirate_weather
+        column:
+          card_height: 58dvh
+          show_past_events: true
+          show_empty_days: true
+          day_font_size: 28px
+          weekday_font_size: 16px
+          event_font_size: 17px
+          time_font_size: 15px
+          location_font_size: 14px
+          event_gap: 6px
+          event_spacing: 6px
+          event_background_opacity: 12
+          vertical_line_width: 3px
+        tap_action: {action: overlay}
+        hold_action: {action: add-event}
+        toolbar: {refresh: false}
+        overlay:
+          view: month
+          toolbar:
+            view_switcher_layouts: [list, column, grid, month, todos]
+            legend: chips
+        card_mod: *paper
+      - type: media-control
+        view_layout: {grid-area: music}
+        entity: media_player.family_room
+        card_mod: *paper
       - type: custom:whiteboard-canvas-card
+        view_layout: {grid-area: canvas}
+        card_mod: *paper
         title: Canvas Studio
         enable_printing: false
         canvas_bg: blank
@@ -57,93 +152,23 @@ views:
         hide_header: true
         full_height: false
         smart_contrast: true
-      - type: vertical-stack
-        cards:
-        - show_current: true
-          show_forecast: false
-          type: weather-forecast
-          entity: weather.exterior_pirate_weather
-          forecast_type: hourly
-          forecast_slots: 24
-          secondary_info_attribute: wind_speed
-          name: ''
-          tap_action:
-            action: more-info
-        - type: custom:auto-entities
-          card:
-            type: glance
-            show_name: false
-            show_state: false
-          filter:
-            template: |
-              {{ state_attr("binary_sensor.wall_commitments", "resources") }}
-            include:
-            - domain: sensor
-              entity_id: "*trash|*recycling"
-              state: "< 2"
-          show_empty: false
-          grid_options:
-            rows: 1
-      - type: media-control
-        entity: media_player.family_room
-      - config_version: 6
-        entities:
-        - entity: calendar.family
-          accent_color: home-assistant
-        days_to_show: 3
-        vertical_line_width: 3px
-        event_gap: 3px
-        event_spacing: 3px
-        day_font_size: 24px
-        event_background_opacity: 12
-        show_location: true
-        weather_entity: weather.exterior_pirate_weather
-        type: custom:calendar-card-pro
-        todo_lists:
-        - entity: todo.reminders
-          label: home-assistant
-          link_calendar: calendar.family
-        todos:
-          view_in: full_size
-        grid_options:
-          min_columns: 12
-        tap_action:
-          action: overlay
-        hold_action:
-          action: add-event
-        list:
-          show_past_events: true
-          show_empty_days: true
-          weather:
-            position: event
-            event:
-              icon_size: 20px
-              font_size: 20px
-          days_to_show: 5
-          lanes: false
-          event_color: var(--primary-text-color)
-          time_color: var(--secondary-text-color)
-          location_color: var(--secondary-text-color)
-          description_color: var(--secondary-text-color)
-          progress_bar_color: var(--secondary-text-color)
-          split_multiday_events: true
-        column:
-          days_to_show: 5
-        toolbar:
-          refresh: false
-        overlay:
-          view: month
-          toolbar:
-            view_switcher_layouts:
-            - list
-            - column
-            - grid
-            - month
-            - todos
-            legend: chips
-    - type: grid
-      column_span: 3
-      cards: []
+      - type: tile
+        view_layout: {grid-area: lights}
+        entity: light.family_room_group
+        name: Lights
+        icon: mdi:lightbulb-group-outline
+        tap_action: &details {action: more-info}
+        icon_tap_action: *details
+        hold_action: &all_lights {action: navigate, navigation_path: /wall-panel/lights}
+        icon_hold_action: *all_lights
+        card_mod: *paper
+      - type: tile
+        view_layout: {grid-area: climate}
+        entity: climate.downstairs_2
+        name: Downstairs
+        features:
+          - type: target-temperature
+        card_mod: *paper
 
   - title: Choose a room
     path: rooms
@@ -198,7 +223,9 @@ views:
 
   # Hide room tabs; share the first two columns and only vary the room controls.
   - <<: &room_view
-      <<: *standby
+      type: sections
+      max_columns: 3
+      dense_section_placement: true
       visible: false
     title: Kitchen
     path: kitchen

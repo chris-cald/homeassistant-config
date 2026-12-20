@@ -5,24 +5,42 @@ const { mkdtempSync, rmSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { chromium } = require('playwright');
 
-require('node:test')('room media and shared whiteboard', async t => {
-  const views = JSON.parse(execFileSync('ruby', ['-ryaml', '-rjson', '-e',
-    'puts YAML.safe_load(File.read(ARGV[0]), aliases: true).to_json',
-    'dashboards/wall-panel.yaml'])).views;
-  const rooms = views.filter(v => !v.subview);
-  assert.equal(rooms.length, 9);
-  const cards = rooms[0].sections.flatMap(s => s.cards);
-  const find = type => cards.find(c => c.type === type);
-  const canvasConfig = find('custom:whiteboard-canvas-card');
-  assert.equal(canvasConfig.sync_channel, 'canvas_studio');
-  assert.equal(find('heading').tap_action.navigation_path, '/wall-panel/rooms');
+const test = require('node:test');
+const views = JSON.parse(execFileSync('ruby', ['-ryaml', '-rjson', '-e',
+  'puts YAML.safe_load(File.read(ARGV[0]), aliases: true).to_json',
+  'dashboards/wall-panel.yaml'])).views;
+const [home] = views;
+const find = type => home.cards.find(c => c.type === type);
+
+test('Home keeps room navigation, controls and three-day family agenda', () => {
+  assert.equal(home.path, 'home');
+  assert.equal(home.type, 'custom:grid-layout');
+  assert.equal(find('custom:whiteboard-canvas-card').sync_channel, 'canvas_studio');
   assert.equal(find('media-control').entity, 'media_player.family_room');
-  assert.equal(find('vertical-stack').cards[0].entity, 'weather.exterior_pirate_weather');
+  assert.equal(find('weather-forecast').entity, 'weather.exterior_pirate_weather');
+  assert.match(find('custom:auto-entities').filter.template, /wall_commitments/);
+  const room = home.cards.find(c => c.entity === 'sensor.family_room_temperature');
+  assert.equal(room.tap_action.navigation_path, '/wall-panel/rooms');
+  const lights = home.cards.find(c => c.entity === 'light.family_room_group');
+  for (const prefix of ['', 'icon_']) {
+    assert.equal(lights[prefix+'tap_action'].action, 'more-info');
+    assert.equal(lights[prefix+'hold_action'].navigation_path, '/wall-panel/lights');
+  }
+  assert.ok(home.cards.some(c => c.entity === 'climate.downstairs_2'));
   const calendar = find('custom:calendar-card-pro');
-  assert.equal(calendar.entities[0].entity, 'calendar.family');
+  assert.equal(calendar.view, 'column');
+  assert.equal(calendar.column?.days_to_show ?? calendar.days_to_show, 3);
+  assert.deepEqual(calendar.entities.map(c => c.entity), ['calendar.family', 'calendar.miles']);
   assert.equal(calendar.todo_lists[0].entity, 'todo.reminders');
   assert.equal(calendar.tap_action.action, 'overlay');
+  assert.equal(calendar.overlay.view, 'month');
   assert.equal(calendar.hold_action.action, 'add-event');
+});
+
+test('room media and shared whiteboard', async t => {
+  const rooms = views.filter(v => !v.subview);
+  assert.equal(rooms.length, 9);
+  const canvasConfig = find('custom:whiteboard-canvas-card');
   for (const room of rooms.slice(1)) {
     const media = room.sections.at(-1).cards.at(-2);
     const board = room.sections.at(-1).cards.at(-1);
