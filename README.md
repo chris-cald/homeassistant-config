@@ -39,6 +39,10 @@ Tap names to show events mentioning any selected person, then Car to require tra
 
 Run `CANVAS_JS=/path/to/whiteboard-canvas-card.js CALENDAR_JS=/path/to/calendar-card-pro.js TODOS_JS=/path/to/todos.js node --test dashboards/wall-*.test.cjs` with Ruby, TypeScript, Playwright and Chromium available. To exercise HA in a temporary directory, pass a JSON array of the package and dashboard YAML strings on stdin to `dashboards/test_wall_day.py` in the HA container with WCS installed. Build with `tsc --strict --target ES2022 --outDir /tmp/wall-build dashboards/wall-*.ts`. Deploy generated JS to `/config/hass/www/` (never Git), not note data. The original `wall-whiteboard.js` uses `extra_module_url`; register `/local/wall-canvas.js?v=3` and `/local/wall-calendar.js?v=1` as dashboard JavaScript modules. Bump resource versions on upgrades.
 
+## Wall cameras
+
+Use the [Scrypted vendor integration](https://github.com/koush/ha_scrypted/tree/00b20b58b3f0edfc57bf3df0d8c1230154f80703) at `00b20b58` (`scrypted-sdk==0.1.1`). Install only its `custom_components/scrypted` directory outside Git. The two containers share host networking: in Devices & services add Scrypted with host `127.0.0.1:10443` and a dedicated non-admin user. Its panel is available to non-admin HA users, so grant only the intended cameras and event interfaces. Leave NVR and automatic resource registration off. In Configure, enable entity creation for Camera and Doorbell only. This supplies snapshots and device events, not live streams. Do not put credentials or snapshot URLs in the dashboard.
+
 ## Temporary CalDAV trial
 
 `patches/caldav-2026.12.2.patch` is for the **built-in** integration in HA 2026.12.2 with `caldav==3.7.0a0`, not `/config`. Token-capable config-entry calendars check for changes every minute; idle checks skip full searches until hourly reconciliation. This increases request count. YAML and unsupported calendars retain the 15-minute interval. The wall badge schedule is unchanged.
