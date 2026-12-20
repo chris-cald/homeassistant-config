@@ -2,6 +2,9 @@ title: Wall Panel
 # Storage-mode layout snapshot. Home differs from the other eight room views.
 # The URL selects the room for this tablet only. Tap the room heading to switch.
 
+kiosk_mode:
+  non_admin_settings:
+    hide_header: true
 views:
   - title: Home
     path: home
@@ -11,174 +14,136 @@ views:
       max_columns: 3
       dense_section_placement: true
     header:
-      layout: responsive
+      layout: center
       badges_position: top
       badges_wrap: scroll
-      card:
-        <<: &room_heading
-          type: heading
-          heading_style: title
-          tap_action:
-            action: navigate
-            navigation_path: /wall-panel/rooms
-        heading: Family Room
-    badges:
-      - <<: &icon_badge {type: entity, show_state: false, show_name: false, show_icon: true}
-        entity: sensor.wall_trash
-        icon: mdi:delete
-        visibility: [{condition: state, entity: sensor.wall_trash, state: '0'}]
-      - <<: &tomorrow_badge {type: entity, show_state: false, show_name: true, show_icon: true, name: '→'}
-        entity: sensor.wall_trash
-        icon: mdi:delete
-        visibility: [{condition: state, entity: sensor.wall_trash, state: '1'}]
-      - <<: *icon_badge
-        entity: sensor.wall_recycling
-        icon: mdi:recycle
-        visibility: [{condition: state, entity: sensor.wall_recycling, state: '0'}]
-      - <<: *tomorrow_badge
-        entity: sensor.wall_recycling
-        icon: mdi:recycle
-        visibility: [{condition: state, entity: sensor.wall_recycling, state: '1'}]
-      - <<: *icon_badge
-        entity: binary_sensor.wall_car_needed
-        visibility: [{condition: state, entity: binary_sensor.wall_car_needed, state: 'on'}]
-      - <<: &person_badge
-          <<: *icon_badge
-          show_entity_picture: true
-        entity: person.chris
-        visibility: [{condition: state, entity: binary_sensor.wall_chris_today, state: 'on'}]
-      - <<: *person_badge
-        entity: person.melanie
-        visibility: [{condition: state, entity: binary_sensor.wall_melanie_today, state: 'on'}]
-      - <<: *person_badge
-        entity: person.jackson
-        visibility: [{condition: state, entity: binary_sensor.wall_jackson_today, state: 'on'}]
-      - <<: *person_badge
-        entity: person.miles
-        visibility: [{condition: state, entity: binary_sensor.wall_miles_today, state: 'on'}]
-      - <<: *person_badge
-        entity: person.connor
-        visibility: [{condition: state, entity: binary_sensor.wall_connor_today, state: 'on'}]
-      - <<: *person_badge
-        entity: person.sydney
-        visibility: [{condition: state, entity: binary_sensor.wall_sydney_today, state: 'on'}]
+    badges: []
     sections:
-      - type: grid
-        column_span: 2
+    - type: grid
+      column_span: 3
+      cards:
+      - type: heading
+        heading_style: subtitle
+        tap_action:
+          action: navigate
+          navigation_path: "/wall-panel/rooms"
+        heading: Family Room
+        badges:
+        - type: entity
+          show_state: false
+          show_icon: true
+          entity: light.family_room_group
+          name: ''
+          tap_action:
+            action: toggle
+          hold_action:
+            action: more-info
+        - type: entity
+          show_state: true
+          show_icon: false
+          entity: sensor.family_room_temperature
+          name: ''
+          tap_action:
+            action: more-info
+      - type: custom:whiteboard-canvas-card
+        title: Canvas Studio
+        enable_printing: false
+        canvas_bg: blank
+        confirm_discard: true
+        max_history_items: 30
+        sync_channel: canvas_studio
+        enable_sync: true
+        theme_mode: auto
+        hide_header: true
+        full_height: false
+        smart_contrast: true
+      - type: vertical-stack
         cards:
-          - type: custom:calendar-card-pro
-            config_version: 6
-            entities:
-              - entity: calendar.family
-                accent_color: home-assistant
-            days_to_show: 3
-            vertical_line_width: 3px
-            event_gap: 3px
-            event_spacing: 3px
-            day_font_size: 24px
-            event_background_opacity: 12
-            show_location: false
-            weather_entity: weather.exterior_pirate_weather
-            todo_lists:
-              - entity: todo.reminders
-                label: home-assistant
-                link_calendar: calendar.family
-            todos:
-              view_in: full_size
-            toolbar:
-              refresh: false
-            overlay:
-              view: month
-              toolbar:
-                view_switcher_layouts: [list, column, grid, month]
-                legend: chips
-          - type: weather-forecast
-            entity: weather.exterior_pirate_weather
-            show_current: true
-            show_forecast: true
-            forecast_type: hourly
-            forecast_slots: 24
-            secondary_info_attribute: wind_speed
-            name:
-              - type: device
-              - type: entity
-            grid_options: {columns: full}
-
-      - type: grid
-        cards:
-          - <<: &controls
-              type: grid
-              columns: 2
-              square: false
-            cards:
-              - <<: &room_light
-                  type: tile
-                  name: Lights
-                  tap_action:
-                    action: toggle
-                  hold_action:
-                    action: navigate
-                    navigation_path: /wall-panel/lights
-                entity: light.family_room_group
-              - <<: &downstairs
-                  type: tile
-                  entity: climate.downstairs_2
-                  name: Temperature
-                tap_action:
-                  action: navigate
-                  navigation_path: /wall-panel/room
-              - &alarm
-                type: tile
-                entity: alarm_control_panel.home
-                name: Alarm
-                tap_action:
-                  action: navigate
-                  navigation_path: /wall-panel/security
-              - &away
-                type: tile
-                entity: script.1594508840105
-                name: Away
-                icon: mdi:exit-run
-                tap_action:
-                  action: call-service
-                  service: script.turn_on
-                  target:
-                    entity_id: script.1594508840105
-          - &music
-            <<: &now_playing
-              type: tile
-              icon: mdi:music-note
-              state_content: [state, media_title, media_artist]
-              tap_action: {action: none}
-              icon_tap_action: {action: none}
-              hold_action: {action: more-info}
-              icon_hold_action: {action: more-info}
-              grid_options: {columns: full}
-            name: Music · Family Room
-            entity: media_player.family_room
-          - type: grid
-            square: true
-            columns: 1
-            cards:
-              - type: media-control
-                entity: media_player.family_room
-
-      - type: grid
-        column_span: 3
-        cards:
-          - type: custom:whiteboard-canvas-card
-            title: Canvas Studio
-            enable_printing: false
-            canvas_bg: blank
-            confirm_discard: true
-            max_history_items: 30
-            sync_channel: canvas_studio
-            enable_sync: true
-            theme_mode: auto
-            hide_header: true
-            full_height: false
-            smart_contrast: true
-            grid_options: {columns: full, rows: auto}
+        - show_current: true
+          show_forecast: false
+          type: weather-forecast
+          entity: weather.exterior_pirate_weather
+          forecast_type: hourly
+          forecast_slots: 24
+          secondary_info_attribute: wind_speed
+          name: ''
+          tap_action:
+            action: more-info
+        - type: custom:auto-entities
+          card:
+            type: glance
+            show_name: false
+            show_state: false
+          filter:
+            template: |
+              {{ state_attr("binary_sensor.wall_commitments", "resources") }}
+            include:
+            - domain: sensor
+              entity_id: "*trash|*recycling"
+              state: "< 2"
+          show_empty: false
+          grid_options:
+            rows: 1
+      - type: media-control
+        entity: media_player.family_room
+      - config_version: 6
+        entities:
+        - entity: calendar.family
+          accent_color: home-assistant
+        days_to_show: 3
+        vertical_line_width: 3px
+        event_gap: 3px
+        event_spacing: 3px
+        day_font_size: 24px
+        event_background_opacity: 12
+        show_location: true
+        weather_entity: weather.exterior_pirate_weather
+        type: custom:calendar-card-pro
+        todo_lists:
+        - entity: todo.reminders
+          label: home-assistant
+          link_calendar: calendar.family
+        todos:
+          view_in: full_size
+        grid_options:
+          min_columns: 12
+        tap_action:
+          action: overlay
+        hold_action:
+          action: add-event
+        list:
+          show_past_events: true
+          show_empty_days: true
+          weather:
+            position: event
+            event:
+              icon_size: 20px
+              font_size: 20px
+          days_to_show: 5
+          lanes: false
+          event_color: var(--primary-text-color)
+          time_color: var(--secondary-text-color)
+          location_color: var(--secondary-text-color)
+          description_color: var(--secondary-text-color)
+          progress_bar_color: var(--secondary-text-color)
+          split_multiday_events: true
+        column:
+          days_to_show: 5
+        toolbar:
+          refresh: false
+        overlay:
+          view: month
+          toolbar:
+            view_switcher_layouts:
+            - list
+            - column
+            - grid
+            - month
+            - todos
+            legend: chips
+    - type: grid
+      column_span: 3
+      cards: []
 
   - title: Choose a room
     path: rooms
@@ -270,14 +235,60 @@ views:
               action: more-info
       - type: grid
         cards:
-          - {<<: *room_heading, heading: Kitchen}
-          - <<: *controls
+          - <<: &room_heading
+              type: heading
+              heading_style: title
+              tap_action:
+                action: navigate
+                navigation_path: /wall-panel/rooms
+            heading: Kitchen
+          - <<: &controls
+              type: grid
+              columns: 2
+              square: false
             cards:
-              - {<<: *room_light, entity: light.kitchen_group}
-              - *downstairs
-              - *alarm
-              - *away
-          - *music
+              - <<: &room_light
+                  type: tile
+                  name: Lights
+                  tap_action:
+                    action: toggle
+                  hold_action:
+                    action: navigate
+                    navigation_path: /wall-panel/lights
+                entity: light.kitchen_group
+              - &downstairs
+                  type: tile
+                  entity: climate.downstairs_2
+                  name: Temperature
+              - &alarm
+                type: tile
+                entity: alarm_control_panel.home
+                name: Alarm
+                tap_action:
+                  action: navigate
+                  navigation_path: /wall-panel/security
+              - &away
+                type: tile
+                entity: script.1594508840105
+                name: Away
+                icon: mdi:exit-run
+                tap_action:
+                  action: call-service
+                  service: script.turn_on
+                  target:
+                    entity_id: script.1594508840105
+          - &music
+            <<: &now_playing
+              type: tile
+              icon: mdi:music-note
+              state_content: [state, media_title, media_artist]
+              tap_action: {action: none}
+              icon_tap_action: {action: none}
+              hold_action: {action: more-info}
+              icon_hold_action: {action: more-info}
+              grid_options: {columns: full}
+            name: Music · Family Room
+            entity: media_player.family_room
           - &whiteboard
             type: custom:wall-whiteboard
             grid_options: {columns: full, rows: auto}

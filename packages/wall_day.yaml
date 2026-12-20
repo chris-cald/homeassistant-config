@@ -102,6 +102,10 @@ wall_day:
           attributes:
             people: '{{ people }}'
             car: '{{ car }}'
+            resources: >-
+              {% if car %} {{ people }}
+              {% else %} {{ people + ["binary_sensor.wall_car_needed"] }}
+              {% endif %}
         - name: Wall Car Needed
           unique_id: wall_car_needed
           icon: mdi:car
