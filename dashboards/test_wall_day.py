@@ -59,27 +59,23 @@ async def test(folder, package, view):
     for kind, weekday in [('trash', 1), ('recycling', 3)]:
         state = hass.states.get('sensor.wall_' + kind)
         assert state and int(state.state) == (weekday - date.today().weekday()) % 7, state
-    def visible():
-        result = []
-        for badge in view['badges']:
-            assert badge['type'] == 'entity'
-            condition, = badge['visibility']
-            assert condition['condition'] == 'state' and hass.states.get(condition['entity'])
-            if hass.states.is_state(condition['entity'], condition['state']):
-                result.append((badge['entity'], badge.get('name')))
-        return result
+    from homeassistant.helpers.template import Template
+    pickup = Template(next(c['content'] for c in view['cards'] if c['type'] == 'markdown'), hass)
+    def today():
+        return [p for p in ('chris', 'melanie', 'jackson', 'miles', 'connor', 'sydney')
+                if hass.states.is_state(f'binary_sensor.wall_{p}_today', 'on')]
 
     hass.states.async_set('sensor.wall_trash', '0')
     hass.states.async_set('sensor.wall_recycling', '1')
-    assert visible() == [('sensor.wall_trash',None), ('sensor.wall_recycling','→'),
-                         ('person.chris',None), ('person.miles',None)], visible()
+    assert pickup.async_render() == '**Trash** Today · **Recycling** Tomorrow'
     hass.states.async_set('sensor.wall_trash', 'unavailable')
     hass.states.async_set('sensor.wall_recycling', '2')
-    print('Weekly WCS sensors and native header badges passed')
+    assert pickup.async_render() == '**Trash** — · **Recycling** 2 days'
+    print('Weekly WCS sensors and pickup card passed')
     sensor = 'binary_sensor.wall_commitments'
     state = hass.states.get(sensor)
     assert state and sorted(state.attributes['people']) == ['person.chris','person.jo','person.miles','person.pat'], state
-    assert not state.attributes['car'] and visible() == [('person.chris',None), ('person.miles',None)]
+    assert not state.attributes['car'] and today() == ['chris', 'miles']
     miles.clear()
     items.clear()
     for i, (location, car) in enumerate([('Home', False), ('Zoom meeting',False), ('School', True),
@@ -90,12 +86,12 @@ async def test(folder, package, view):
         await hass.async_block_till_done()
         state = hass.states.get(sensor)
         assert state.attributes['car'] == car and not state.attributes['people'], (location,state)
-        assert visible() == ([('binary_sensor.wall_car_needed',None)] if car else []), visible()
+        assert hass.states.is_state('binary_sensor.wall_car_needed', 'on' if car else 'off')
         assert (state.state == 'on') == car
     family[:] = [{'summary':'Sydney, Melanie, Jackson and Connor'}]
     hass.bus.async_fire('event_template_reloaded')
     await hass.async_block_till_done()
-    assert [entity for entity, _ in visible()] == ['person.melanie','person.jackson','person.connor','person.sydney']
+    assert today() == ['melanie','jackson','connor','sydney']
     print('Today participants, reload, local distance and virtual meetings passed')
     await hass.async_stop(force=True)
 

@@ -20,7 +20,6 @@ views:
         "clock      agenda agenda"
         "weather    agenda agenda"
         "waste      agenda agenda"
-        "indicators agenda agenda"
         "music      canvas lights"
         "music      canvas climate"
       mediaquery:
@@ -31,7 +30,6 @@ views:
             "clock"
             "weather"
             "waste"
-            "indicators"
             "agenda"
             "music"
             "canvas"
@@ -79,22 +77,6 @@ views:
             **{{ kind | title }}** {{ 'Today' if days == 0 else 'Tomorrow' if days == 1 else days ~ ' days' if days > 1 else '—' }}{{ ' · ' if not loop.last }}
           {%- endfor %}
         card_mod: *paper
-      - type: custom:auto-entities
-        view_layout: {grid-area: indicators}
-        card:
-          type: glance
-          show_name: false
-          show_state: false
-          columns: 9
-          card_mod: *paper
-        filter:
-          template: |
-            {{ state_attr("binary_sensor.wall_commitments", "resources") }}
-          include:
-            - domain: sensor
-              entity_id: "*trash|*recycling"
-              state: "< 2"
-        show_empty: false
       - type: custom:calendar-card-pro
         view_layout: {grid-area: agenda}
         config_version: 6

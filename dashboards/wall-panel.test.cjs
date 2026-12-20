@@ -18,7 +18,8 @@ test('Home keeps room navigation, controls and three-day family agenda', () => {
   assert.equal(find('custom:whiteboard-canvas-card').sync_channel, 'canvas_studio');
   assert.equal(find('media-control').entity, 'media_player.family_room');
   assert.equal(find('weather-forecast').entity, 'weather.exterior_pirate_weather');
-  assert.match(find('custom:auto-entities').filter.template, /wall_commitments/);
+  assert.equal(find('custom:auto-entities'), undefined, 'person and car filters belong in the agenda only');
+  assert.match(find('markdown').content, /trash.*recycling/);
   const room = home.cards.find(c => c.entity === 'sensor.family_room_temperature');
   assert.equal(room.tap_action.navigation_path, '/wall-panel/rooms');
   const lights = home.cards.find(c => c.entity === 'light.family_room_group');

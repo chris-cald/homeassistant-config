@@ -44,11 +44,11 @@ function filters(card: Agenda, visible: () => Entry[]) {
   bar.setAttribute('role','group');
   bar.setAttribute('aria-label','Filter events by name mentions, not confirmed attendees');
   bar.innerHTML = `<style>
-    .wall-filters {display:flex;align-items:center;gap:6px;position:relative;z-index:1;flex:none;
+    .wall-filters {display:flex;align-items:center;gap:4px;position:relative;z-index:1;flex:none;
       overflow-x:auto;white-space:nowrap;padding:2px;font:500 14px/1.2 sans-serif}
     .wall-filters button {flex:none;min-width:44px;height:44px;padding:0 10px;cursor:pointer;
       border-radius:22px;border:1px solid var(--divider-color,#999);background:none;color:inherit;font:inherit}
-    .wall-filters button[aria-label] {min-width:66px}
+    .wall-filters button[aria-label] {min-width:56px;padding:0 5px}
     .wall-filters button[aria-pressed=true] {background:var(--primary-text-color,#176b69);color:var(--card-background-color,white);font-weight:bold}
     .wall-filters b {display:block;font-size:16px}
     .wall-filters small {display:block;font-size:12px}
