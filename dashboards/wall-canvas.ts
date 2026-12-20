@@ -46,7 +46,7 @@ function preview(studio: Studio) {
   const edit = template.content.querySelector<HTMLButtonElement>('#wall-edit')!;
   card.inert = true;
   dialog.append(card);
-  root.append(template.content);
+  root.append(template.content, document.createElement('wall-cameras'));
   // Native fit clamps at 25%, which clips a tall drawing on a short panel.
   const nativeFit = studio.fitViewportToCenter.bind(studio);
   const {viewport} = studio;
