@@ -138,8 +138,13 @@ require('node:test')('Family agenda filters individual shared events, not calend
   await chip('All').waitFor();
   await rows.getByText('Shared',{exact:true}).waitFor();
   await chip('Car').tap();
-  await page.locator('.header-container').evaluate(el => el.remove());
-  await chip('Mentions Chris').tap();
+  assert.doesNotMatch(await shown(),/Shared/);
+  // The plugin can schedule another render immediately after header loss.
+  // Trigger the render directly rather than racing the disappearing controls.
+  await page.locator('calendar-card-pro').evaluate(card => {
+    card.shadowRoot.querySelector('.header-container').remove();
+    card.requestUpdate();
+  });
   await bar.waitFor({state:'detached'});
   await rows.getByText('Shared',{exact:true}).waitFor();
   await page.evaluate(() => mount(undefined,{hide_when_empty:true,todo_lists:[]}));
