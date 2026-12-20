@@ -1,4 +1,4 @@
-// CALENDAR_JS=/path/to/calendar-card-pro.js node --test dashboards/wall-calendar.test.cjs
+// CALENDAR_JS=/path/to/calendar-card-pro.js TODOS_JS=/path/to/todos.js node --test dashboards/wall-calendar.test.cjs
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const { mkdtempSync, rmSync } = require('node:fs');
@@ -44,6 +44,18 @@ require('node:test')('Family agenda filters individual shared events, not calend
     const people = ['chris','melanie','jackson','miles','connor','sydney'];
     const states = Object.fromEntries([...Object.keys(data), ...people.map(p => `person.${p}`)].map(entity_id => [entity_id,
       {entity_id, state:'on', attributes:{friendly_name:entity_id.split('.')[1], supported_features:1}}]));
+    states['todo.reminders'] = {entity_id:'todo.reminders',state:'1',attributes:{friendly_name:'Reminders'}};
+    const connection = {
+      async subscribeMessage(push,{type,entity_id}) {
+        if (type === 'todo/item/subscribe' && entity_id === 'todo.reminders') {
+          window.remind = summary => push({items:[{uid:'task',summary,status:'needs_action',due:'2026-04-21'}]});
+          remind('Pack lunch');
+        } else if (type === 'calendar/event/subscribe') {
+          push({events:data[entity_id].map(e => ({...e,start:e.start.dateTime,end:e.end.dateTime}))});
+        } else throw Error(`Unexpected subscription ${type} ${entity_id}`);
+        return () => {};
+      }
+    };
     window.dialogs = [];
     window.addEventListener('show-dialog', ({detail}) => {
       dialogs.push({tag:detail.dialogTag,todos:detail.dialogParams.todos?.setup.reachable});
@@ -65,7 +77,7 @@ require('node:test')('Family agenda filters individual shared events, not calend
         todo_lists:[{entity:'todo.reminders',link_calendar:'calendar.family'}], todos:{view_in:'full_size'},
         overlay:{view:'month',toolbar:{view_switcher_layouts:['month','todos']}},
         tap_action:{action:'overlay'}, hold_action:{action:'add-event'}, ...options});
-      card.hass = {states, locale:{language:'en'}, config:{time_zone:'UTC'}, localize:() => '',
+      card.hass = {states, connection, locale:{language:'en'}, config:{time_zone:'UTC'}, localize:() => '',
         callApi:async (_,path) => data[path.split(/[/?]/)[1]]};
       root.replaceChildren(card);
     };
@@ -81,10 +93,19 @@ require('node:test')('Family agenda filters individual shared events, not calend
   await bar.getByText('Next in 1h',{exact:true}).waitFor();
   assert.equal(await bar.evaluate(el => el.scrollWidth <= el.clientWidth && el.offsetHeight === 48),true);
   assert.equal((await page.locator('ha-card').boundingBox()).height,440);
+  const reminder = text => page.locator('.todo-row').getByText(text,{exact:true}).first();
+  if (process.env.TODOS_JS) await reminder('Pack lunch').waitFor();
   await chip('Mentions Melanie').tap();
+  assert.equal(await chip('Mentions Melanie').getAttribute('aria-pressed'),'true');
+  if (process.env.TODOS_JS) {
+    await page.evaluate(() => remind('Pack snacks'));
+    await reminder('Pack snacks').waitFor();
+  }
   assert.match(await shown(),/Practice/);
   assert.doesNotMatch(await shown(),/Chris rehearsal|Shared/);
   await chip('Mentions Melanie').tap();
+  assert.equal(await chip('Mentions Melanie').getAttribute('aria-pressed'),'false');
+  if (process.env.TODOS_JS) assert.ok(await reminder('Pack snacks').isVisible());
   assert.match(await shown(),/Shared/);
   await chip('Mentions Chris').tap();
   await bar.getByText('Next in 2h',{exact:true}).waitFor();
@@ -108,6 +129,7 @@ require('node:test')('Family agenda filters individual shared events, not calend
   await bar.getByText('Next in 2h 56m',{exact:true}).waitFor();
   await chip('Mentions Sydney').tap();
   assert.doesNotMatch(await bar.innerText(),/Next in/);
+  if (process.env.TODOS_JS) assert.ok(await reminder('Pack snacks').isVisible());
   await page.clock.fastForward(2*60000);
   assert.equal(await chip('Car').getAttribute('aria-pressed'),'true');
   await page.clock.fastForward(3*60000);
@@ -121,6 +143,7 @@ require('node:test')('Family agenda filters individual shared events, not calend
   assert.equal(await page.evaluate(() => dialogs[0]?.todos),true);
   const overlay = page.locator('calendar-card-pro-overlay');
   await overlay.getByText('Shared',{exact:true}).first().waitFor();
+  if (process.env.TODOS_JS) await overlay.locator('.todo-row').getByText('Pack snacks',{exact:true}).first().waitFor();
   assert.equal(await overlay.locator('.wall-filters').count(),0);
   await overlay.evaluate(el => el.remove());
   assert.doesNotMatch(await shown(),/Shared/);
