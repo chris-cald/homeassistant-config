@@ -23,12 +23,21 @@ require('node:test')('Family agenda filters individual shared events, not calend
     const event = (summary, hour, description='', location='') => ({summary, description, location,
       start:{dateTime:`2026-04-21T${hour}:00:00Z`}, end:{dateTime:`2026-04-21T${hour}:30:00Z`}});
     const data = {
-      'calendar.family':[event('Shared','09'), event('Chris rehearsal','10'), event('Practice','11','With MELANIE and Chris.'), event('Christmas','12')],
+      'calendar.family':[
+        event('Shared','09'), event('Chris rehearsal','10','','Zoom meeting'),
+        event('Practice','11','With MELANIE and Chris.','Stadium'), event('Christmas','12','','Town Hall'),
+        event('Delivery','14','','Our House'), event('Lesson','15','','https://example.invalid'),
+        event('Near','16','','geo:0, 0.003'), event('Far','17','','0, 0.005'),
+        event('Stay','18','','porch'), event('Errand','19','','Library')
+      ],
       'calendar.miles':[event('Recital','13')]
     };
     const people = ['chris','melanie','jackson','miles','connor','sydney'];
     const states = Object.fromEntries([...Object.keys(data), ...people.map(p => `person.${p}`)].map(entity_id => [entity_id,
       {entity_id, state:'on', attributes:{friendly_name:entity_id.split('.')[1]}}]));
+    for (const [key,longitude] of [['home',0],['Porch',0.001],['Library',0.02]]) {
+      states['zone.'+key.toLowerCase()] = {attributes:{friendly_name:key,latitude:0,longitude}};
+    }
     const root = document.querySelector('main').attachShadow({mode:'open'});
     window.mount = (entities=Object.keys(data)) => {
       const card = document.createElement('calendar-card-pro');
@@ -46,15 +55,37 @@ require('node:test')('Family agenda filters individual shared events, not calend
   await rows.getByText('Shared',{exact:true}).waitFor();
   await page.addScriptTag({path:dir+'/wall-calendar.js', type:'module'});
   const chip = name => page.getByRole('button',{name, exact:true});
+  const bar = page.getByRole('group',{name:/Filter events/});
   assert.match(await shown(),/Christmas/);
+  await bar.getByText('Next in 1h',{exact:true}).waitFor();
+  assert.equal(await bar.evaluate(el => el.scrollWidth <= el.clientWidth && el.offsetHeight === 48),true);
+  assert.equal((await page.locator('ha-card').boundingBox()).height,440);
   await chip('Mentions Chris').tap();
+  await bar.getByText('Next in 2h',{exact:true}).waitFor();
   assert.match(await shown(),/Chris rehearsal/);
   assert.match(await shown(),/Practice/);
   assert.doesNotMatch(await shown(),/Christmas|Shared|Recital/);
   await chip('Mentions Miles or on Miles calendar').tap();
   assert.match(await shown(),/Recital/);
   assert.match(await shown(),/Practice/);
+  await chip('Car').tap();
+  assert.match(await shown(),/Practice/);
+  assert.doesNotMatch(await shown(),/Recital|Chris rehearsal|Christmas/);
   await chip('All').tap();
   assert.match(await shown(),/Shared/);
+  await chip('Car').press('Enter');
+  const away = await shown();
+  for (const title of ['Christmas','Far','Errand','Practice']) assert.ok(away.includes(title), title);
+  assert.doesNotMatch(away,/Shared|Chris rehearsal|Recital|Delivery|Lesson|Near|Stay/);
+  await bar.getByText('Next in 3h',{exact:true}).waitFor();
+  await page.clock.fastForward(4*60000);
+  await bar.getByText('Next in 2h 56m',{exact:true}).waitFor();
+  await chip('Mentions Sydney').tap();
+  assert.doesNotMatch(await bar.innerText(),/Next in/);
+  await page.clock.fastForward(2*60000);
+  assert.equal(await chip('Car').getAttribute('aria-pressed'),'true');
+  await page.clock.fastForward(3*60000);
+  await rows.getByText('Shared',{exact:true}).waitFor();
+  assert.equal(await chip('All').getAttribute('aria-pressed'),'true');
   assert.deepEqual(errors,[]);
 });
