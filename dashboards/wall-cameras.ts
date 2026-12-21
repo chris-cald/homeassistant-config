@@ -64,9 +64,23 @@ class WallCameras extends HTMLElement {
         #preview #dismiss {position:absolute;top:4px;right:4px;background:#000b;width:44px;height:44px;font-size:24px}
         dialog {border:0;border-radius:16px;color:white;background:#15171a;padding:12px;width:min(92vw,1200px)}
         dialog::backdrop {background:#000a}
-        header, nav {display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap}
-        button[aria-pressed=true] {background:#fff3}
-        img {width:100%;height:min(65dvh,65vw);object-fit:contain}
+        header {display:flex;align-items:center;gap:8px;margin-bottom:8px}
+        header button:last-child {margin-left:auto}
+        #all {background:#fff2;padding:0 14px}
+        nav {display:grid;grid-template-columns:2fr 1fr;gap:8px}
+        nav button {position:relative;padding:0;overflow:hidden;border-radius:10px;background:#08090b;aspect-ratio:16/9;width:100%}
+        nav button:last-child {grid-area:1/1/3/2;align-self:center}
+        nav strong {position:absolute;bottom:8px;left:8px;background:#000b;border-radius:6px;padding:5px 9px}
+        nav.expanded {display:block}
+        nav.expanded button:not([hidden]) {display:block;max-height:calc(92dvh - 80px)}
+        nav.expanded strong {display:none}
+        img {width:100%;object-fit:contain}
+        nav img {position:absolute;inset:0;height:100%}
+        @media (orientation:portrait) {
+          nav {grid-template-columns:1fr;max-width:calc((90dvh - 100px)*16/27);margin:auto}
+          nav button:last-child {grid-area:auto}
+          nav.expanded {max-width:none}
+        }
       </style>
       <button id="open" aria-label="View camera snapshots" aria-haspopup="dialog"><ha-icon icon="mdi:cctv"></ha-icon></button>
       <div id="preview" hidden aria-live="polite">
@@ -74,20 +88,14 @@ class WallCameras extends HTMLElement {
         <button id="dismiss" aria-label="Dismiss camera preview">×</button>
       </div>
       <dialog aria-labelledby="title">
-        <header><strong id="title">Camera snapshot</strong><button autofocus>Close</button></header>
-        <div role="status"></div><nav></nav>
+        <header><strong id="title">Camera snapshots</strong><button id="all" hidden>All cameras</button><button autofocus>Close</button></header>
+        <nav aria-label="Cameras"></nav>
       </dialog>`;
     const dialog = this.root.querySelector('dialog')!;
     const open = this.root.querySelector<HTMLButtonElement>('#open')!;
-    open.onclick = () => this.view(cameras[0]);
+    open.onclick = () => this.view();
     this.root.querySelector<HTMLButtonElement>('#dismiss')!.onclick = () => this.clearPreview();
-    dialog.querySelector('button')!.onclick = () => dialog.close();
-    for (const camera of cameras) {
-      const button = document.createElement('button');
-      button.textContent = camera.name;
-      button.onclick = () => this.picture(camera);
-      dialog.querySelector('nav')!.append(button);
-    }
+    dialog.querySelector<HTMLButtonElement>('button[autofocus]')!.onclick = () => dialog.close();
     this.observer.observe(parent.querySelector('dialog')!, {attributes:true,attributeFilter:['open']});
     for (const type of this.activityEvents) document.addEventListener(type,this.activity,true);
     window.addEventListener('blur',this.activity);
@@ -202,24 +210,46 @@ class WallCameras extends HTMLElement {
     clearTimeout(this.timer);
   }
 
-  private view(camera:Camera) {
+  private view(initial?:Camera) {
     const dialog = this.root.querySelector('dialog')!;
+    const nav = dialog.querySelector('nav')!;
+    const all = dialog.querySelector<HTMLButtonElement>('#all')!;
+    const title = dialog.querySelector('#title')!;
     const until = this.until;
-    this.picture(camera);
+    nav.replaceChildren();
+    const tiles = cameras.map(camera => {
+      const button = document.createElement('button');
+      button.setAttribute('aria-label',camera.name);
+      const image = document.createElement('span');
+      const label = document.createElement('strong');
+      label.textContent = camera.name;
+      button.append(image,label);
+      nav.append(button);
+      button.onclick = () => select(button.getAttribute('aria-expanded') === 'true' ? undefined : camera);
+      return {camera,button,image};
+    });
+    const select = (selected?:Camera) => {
+      const previous = nav.querySelector<HTMLButtonElement>('[aria-expanded=true]');
+      title.textContent = selected ? `${selected.name} · Snapshot` : 'Camera snapshots';
+      nav.classList.toggle('expanded',!!selected);
+      all.hidden = !selected;
+      for (const {camera,button,image} of tiles) {
+        button.hidden = !!selected && camera !== selected;
+        button.setAttribute('aria-expanded',String(camera === selected));
+        if (!button.hidden && !image.hasChildNodes()) this.snapshot(camera,image);
+      }
+      if (!selected) previous?.focus();
+    };
+    all.onclick = () => select();
+    select(initial);
     dialog.onclose = () => {
       if (dialog.open) return;
-      dialog.querySelector('div')!.replaceChildren();
+      all.onclick = null;
+      dialog.onclose = null;
+      nav.replaceChildren();
       if (this.until === until) this.clearPreview();
     };
     dialog.showModal();
-  }
-
-  private picture(camera:Camera) {
-    const target = this.root.querySelector<HTMLElement>('dialog div')!;
-    for (const button of this.root.querySelectorAll('nav button')) {
-      button.setAttribute('aria-pressed', String(button.textContent === camera.name));
-    }
-    this.snapshot(camera,target);
   }
 
   private async snapshot({id,name}:Camera, target:HTMLElement) {

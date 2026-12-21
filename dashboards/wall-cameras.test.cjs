@@ -105,23 +105,35 @@ test('Blue Iris motion and Scrypted rings show the matching Blue Iris camera', a
   }
 });
 
-test('manual stills are on demand, named, and absent while drawing', async t => {
+test('camera overview expands any snapshot and returns without fetching again', async t => {
   const {page,requests,open,edit,cameras} = await panel(t);
+  await page.setViewportSize({width:1280,height:800});
   await open.waitFor();
   assert.deepEqual(requests, []);
   await open.tap();
-  const viewer = cameras.getByRole('dialog',{name:'Camera snapshot'});
-  const front = viewer.getByRole('img',{name:'Front door'});
-  await front.waitFor();
-  assert.match(await front.getAttribute('src'),/^blob:/);
-  await page.evaluate(() => update({'camera.example_front_door':{state:'idle',attributes:{entity_picture:'https://invalid.test/ignore'}}}));
+  const viewer = cameras.getByRole('dialog');
+  const names = ['Front door','Kitchen door','Driveway'];
+  for (const name of names) await viewer.getByRole('img',{name}).waitFor();
+  for (const name of names) {
+    assert.equal(await viewer.getByRole('img').count(),3);
+    const image = viewer.getByRole('img',{name});
+    assert.match(await image.getAttribute('src'),/^blob:/);
+    const tile = await image.boundingBox();
+    assert.ok(tile.y >= 0 && tile.y + tile.height <= 800);
+    await viewer.getByRole('button',{name,exact:true}).tap();
+    assert.equal(await viewer.getByRole('img').count(),1);
+    assert.ok((await image.boundingBox()).width > tile.width);
+    await viewer.getByRole('button',{name:'All cameras'}).tap();
+  }
   await page.clock.fastForward(30000);
-  await viewer.getByRole('button',{name:'Driveway'}).tap();
-  await viewer.getByRole('img',{name:'Driveway'}).waitFor();
+  assert.deepEqual(requests.slice().sort(),['driveway','front_door','kitchen_door'].map(k=>'/api/camera_proxy/camera.example_'+k));
+  await page.keyboard.press('Escape');
   await page.evaluate(() => update({'camera.example_kitchen_door':{state:'unavailable',attributes:{}}}));
-  await viewer.getByRole('button',{name:'Kitchen door'}).tap();
+  await open.tap();
   await viewer.getByText('Snapshot unavailable').waitFor();
-  assert.deepEqual(requests, ['/api/camera_proxy/camera.example_front_door','/api/camera_proxy/camera.example_driveway']);
+  await viewer.getByRole('img',{name:'Driveway'}).waitFor();
+  await viewer.getByRole('img',{name:'Front door'}).waitFor();
+  assert.equal(requests.length,5);
   await page.keyboard.press('Escape');
   await edit.tap();
   assert.equal(await open.isVisible(),false);
@@ -156,7 +168,13 @@ test('Scrypted ring needs a fresh edge; token churn, reconnect, stale or unrelat
   await bell.waitFor();
   assert.equal(await cameras.getByRole('dialog').count(),0,'never auto-open');
   await bell.tap();
-  await cameras.getByRole('dialog').getByRole('img',{name:'Front door'}).waitFor();
+  const viewer = cameras.getByRole('dialog');
+  await viewer.getByRole('img',{name:'Front door'}).waitFor();
+  assert.equal(await viewer.getByRole('img').count(),1);
+  assert.ok(requests.every(path=>path.endsWith('camera.example_front_door')));
+  await viewer.getByRole('button',{name:'All cameras'}).tap();
+  await viewer.getByRole('img',{name:'Kitchen door'}).waitFor();
+  await viewer.getByRole('img',{name:'Driveway'}).waitFor();
   await page.clock.fastForward(55000);
   await page.evaluate(() => ring());
   assert.equal(await cameras.getByRole('dialog').isVisible(),true);
@@ -311,7 +329,7 @@ test('a delayed ring from a busy period cannot swallow a newer eligible detectio
 
 test('disconnect closes a manual viewer and drops its in-flight snapshot', async t => {
   const {page,open,cameras} = await panel(t);
-  const pending = new Promise(resolve => page.route('**/api/**',resolve));
+  const pending = new Promise(resolve => page.route('**/api/camera_proxy/camera.example_front_door',resolve));
   await open.tap();
   const route = await pending;
   await page.evaluate(() => update({},false));
