@@ -44,6 +44,8 @@ require('node:test')('Family agenda filters individual shared events, not calend
     const people = ['chris','melanie','jackson','miles','connor','sydney'];
     const states = Object.fromEntries([...Object.keys(data), ...people.map(p => `person.${p}`)].map(entity_id => [entity_id,
       {entity_id, state:'on', attributes:{friendly_name:entity_id.split('.')[1], supported_features:1}}]));
+    states['sensor.wall_trash'] = {state:'0', attributes:{'2026-04-21':'Trash','2026-04-28':'Trash'}};
+    states['sensor.wall_recycling'] = {state:'2', attributes:{'2026-04-23':'Recycling'}};
     states['todo.reminders'] = {entity_id:'todo.reminders',state:'1',attributes:{friendly_name:'Reminders'}};
     const connection = {
       async subscribeMessage(push,{type,entity_id}) {
@@ -73,7 +75,7 @@ require('node:test')('Family agenda filters individual shared events, not calend
     window.mount = (entities=Object.keys(data), options={}) => {
       const card = document.createElement('calendar-card-pro');
       card.setConfig({type:'custom:calendar-card-pro', config_version:6, title:'Family calendar', view:'column',
-        entities:entities.map(entity => ({entity})), column:{days_to_show:3}, card_height:'440px',
+        entities:entities.map(entity => ({entity})), show_empty_days:true, days_to_show:3, card_height:'440px',
         todo_lists:[{entity:'todo.reminders',link_calendar:'calendar.family'}], todos:{view_in:'full_size'},
         overlay:{view:'month',toolbar:{view_switcher_layouts:['month','todos']}},
         tap_action:{action:'overlay'}, hold_action:{action:'add-event'}, ...options});
@@ -95,8 +97,14 @@ require('node:test')('Family agenda filters individual shared events, not calend
   assert.equal((await page.locator('ha-card').boundingBox()).height,440);
   const reminder = text => page.locator('.todo-row').getByText(text,{exact:true}).first();
   if (process.env.TODOS_JS) await reminder('Pack lunch').waitFor();
+  const pickups = scope => scope.locator('.wall-pickup').evaluateAll(icons => icons.map(el =>
+    [el.closest('[id^="calendar-card-day-"]')?.id.slice(-10),el.getAttribute('aria-label')]));
+  const agenda = page.locator('main');
+  const dates = [['2026-04-21','Trash pickup'],['2026-04-23','Recycling pickup']];
+  assert.deepEqual(await pickups(agenda),dates);
   await chip('Mentions Melanie').tap();
   assert.equal(await chip('Mentions Melanie').getAttribute('aria-pressed'),'true');
+  assert.deepEqual(await pickups(agenda),dates);
   if (process.env.TODOS_JS) {
     await page.evaluate(() => remind('Pack snacks'));
     await reminder('Pack snacks').waitFor();
@@ -145,6 +153,7 @@ require('node:test')('Family agenda filters individual shared events, not calend
   await overlay.getByText('Shared',{exact:true}).first().waitFor();
   if (process.env.TODOS_JS) await overlay.locator('.todo-row').getByText('Pack snacks',{exact:true}).first().waitFor();
   assert.equal(await overlay.locator('.wall-filters').count(),0);
+  assert.deepEqual(await pickups(overlay),[...dates,['2026-04-28','Trash pickup']]);
   await overlay.evaluate(el => el.remove());
   assert.doesNotMatch(await shown(),/Shared/);
   await header.click({delay:700});
@@ -177,6 +186,17 @@ require('node:test')('Family agenda filters individual shared events, not calend
   await chip('All').waitFor();
   await page.locator('calendar-card-pro').evaluate(card => card.editMode = true);
   await bar.waitFor({state:'detached'});
+  await page.evaluate(() => mount(['calendar.family'],{title:undefined,view:'list'}));
+  await bar.waitFor();
+  assert.deepEqual(await pickups(agenda),dates);
+  await page.locator('calendar-card-pro').evaluate(card => {
+    const states = {...card.hass.states, 'sensor.wall_trash':{state:'unavailable',attributes:{'2026-04-21':'Trash'}},
+      'sensor.wall_recycling':{state:'1',attributes:{'2026-04-22':'Recycling'}}};
+    card.hass = {...card.hass,states};
+  });
+  await page.clock.fastForward(60000);
+  await page.locator('#calendar-card-day-2026-04-22 .wall-pickup').waitFor({state:'attached'});
+  assert.deepEqual(await pickups(agenda),[['2026-04-22','Recycling pickup']]);
   await page.evaluate(() => mount(['calendar.miles']));
   await rows.getByText('Recital',{exact:true}).waitFor();
   assert.equal(await bar.count(),0);

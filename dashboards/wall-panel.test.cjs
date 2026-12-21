@@ -16,18 +16,27 @@ test('Home keeps room navigation, controls and three-day family agenda', () => {
   assert.equal(home.path, 'home');
   assert.equal(home.type, 'custom:grid-layout');
   assert.equal(find('custom:whiteboard-canvas-card').sync_channel, 'canvas_studio');
-  assert.equal(find('media-control').entity, 'media_player.family_room');
+  const music = find('custom:state-switch');
+  assert.equal(music.states.panel.entity, 'media_player.kitchen_kitchen_panel_media_player');
+  assert.equal(music.states.echo.entity, 'media_player.kitchen_kitchen_echo_show');
+  assert.equal(find('weather-forecast').forecast_slots, 24);
   assert.equal(find('weather-forecast').entity, 'weather.exterior_pirate_weather');
   assert.equal(find('custom:auto-entities'), undefined, 'person and car filters belong in the agenda only');
-  assert.match(find('markdown').content, /trash.*recycling/);
-  const room = home.cards.find(c => c.entity === 'sensor.family_room_temperature');
+  assert.equal(find('markdown'), undefined);
+  const [room,lights,climate] = find('vertical-stack').cards;
+  assert.equal(room.heading, 'Kitchen');
   assert.equal(room.tap_action.navigation_path, '/wall-panel/rooms');
-  const lights = home.cards.find(c => c.entity === 'light.family_room_group');
+  const choices = views.find(v => v.path === 'rooms').sections[0].cards[0].cards;
+  const route = name => choices.find(c => c.name === name).tap_action.navigation_path;
+  assert.equal(route('Kitchen'), '/wall-panel/home');
+  assert.notEqual(route('Family Room'), route('Kitchen'));
+  for (const choice of choices) assert.ok(views.some(v => '/wall-panel/'+v.path === route(choice.name)));
+  assert.equal(lights.entity, 'light.kitchen_group');
   for (const prefix of ['', 'icon_']) {
     assert.equal(lights[prefix+'tap_action'].action, 'more-info');
     assert.equal(lights[prefix+'hold_action'].navigation_path, '/wall-panel/lights');
   }
-  assert.ok(home.cards.some(c => c.entity === 'climate.downstairs_2'));
+  assert.equal(climate.entity, 'climate.downstairs_2');
   const calendar = find('custom:calendar-card-pro');
   assert.equal(calendar.view, 'column');
   // Calendar Card Pro switches to list on narrow screens.
@@ -37,7 +46,8 @@ test('Home keeps room navigation, controls and three-day family agenda', () => {
     assert.equal(agenda.show_empty_days, true);
     assert.equal(agenda.show_past_events, true);
   }
-  assert.deepEqual(calendar.entities.map(c => c.entity), ['calendar.family', 'calendar.miles']);
+  assert.deepEqual(calendar.entities.map(c => c.entity), ['calendar.family']);
+  assert.equal(calendar.title, undefined);
   assert.equal(calendar.todo_lists[0].entity, 'todo.reminders');
   assert.equal(calendar.tap_action.action, 'overlay');
   assert.equal(calendar.overlay.view, 'month');
@@ -51,13 +61,17 @@ test('room media and shared whiteboard', async t => {
   for (const room of rooms.slice(1)) {
     const media = room.sections.at(-1).cards.at(-2);
     const board = room.sections.at(-1).cards.at(-1);
+    assert.equal(board.type, 'custom:wall-whiteboard');
+    if (room.path === 'kitchen') {
+      assert.deepEqual(media.states, find('custom:state-switch').states);
+      continue;
+    }
     assert.equal(media.type, 'tile');
     assert.equal(media.entity, room.path === 'game-room' ? 'media_player.samsung_un65js8000' : 'media_player.family_room');
     for (const prefix of ['', 'icon_']) {
       assert.equal(media[prefix+'tap_action'].action, 'none');
       assert.equal(media[prefix+'hold_action'].action, 'more-info');
     }
-    assert.equal(board.type, 'custom:wall-whiteboard');
   }
   const dir = mkdtempSync(tmpdir()+'/wall-panel-');
   t.after(() => rmSync(dir, {recursive: true, force: true}));

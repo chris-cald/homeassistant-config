@@ -16,33 +16,24 @@ views:
       padding: 0px
       grid-template-columns: minmax(0, 31fr) minmax(0, 44fr) minmax(0, 25fr)
       grid-template-areas: |
-        "room       agenda agenda"
-        "clock      agenda agenda"
-        "weather    agenda agenda"
-        "waste      agenda agenda"
-        "music      canvas lights"
-        "music      canvas climate"
+        "clock   agenda agenda"
+        "weather agenda agenda"
+        "music   canvas controls"
       mediaquery:
         '(max-width: 1050px)':
           grid-template-columns: minmax(0, 1fr)
           grid-template-areas: |
-            "room"
             "clock"
             "weather"
-            "waste"
             "agenda"
             "music"
             "canvas"
-            "lights"
-            "climate"
+            "controls"
     cards:
-      - type: tile
-        view_layout: {grid-area: room}
-        entity: sensor.family_room_temperature
-        name: Family Room
-        icon: mdi:chevron-down
-        tap_action: &rooms {action: navigate, navigation_path: /wall-panel/rooms}
-        icon_tap_action: *rooms
+      - type: clock
+        view_layout: {grid-area: clock}
+        clock_size: medium
+        show_seconds: false
         card_mod: &paper
           style: |
             ha-card {
@@ -53,41 +44,25 @@ views:
               --ha-tile-info-primary-font-size: 19px;
               --ha-tile-info-secondary-font-size: 16px;
             }
-      - type: clock
-        view_layout: {grid-area: clock}
-        clock_size: medium
-        show_seconds: false
-        card_mod: *paper
       - type: weather-forecast
         view_layout: {grid-area: weather}
         entity: weather.exterior_pirate_weather
         show_current: true
         show_forecast: true
         forecast_type: hourly
-        forecast_slots: 4
+        forecast_slots: 24
         secondary_info_attribute: wind_speed
         name: ''
         tap_action: {action: more-info}
         card_mod: *paper
-      - type: markdown
-        view_layout: {grid-area: waste}
-        content: |-
-          {% for kind in ['trash', 'recycling'] -%}
-            {% set days = states('sensor.wall_' ~ kind) | int(-1) -%}
-            **{{ kind | title }}** {{ 'Today' if days == 0 else 'Tomorrow' if days == 1 else days ~ ' days' if days > 1 else '—' }}{{ ' · ' if not loop.last }}
-          {%- endfor %}
-        card_mod: *paper
       - type: custom:calendar-card-pro
         view_layout: {grid-area: agenda}
         config_version: 6
-        title: Family calendar
         view: column
         days_to_show: 3
         entities:
           - entity: calendar.family
             accent_color: '#488074'
-          - entity: calendar.miles
-            accent_color: '#b27147'
         todo_lists:
           - entity: todo.reminders
             label: Reminders
@@ -116,10 +91,35 @@ views:
             view_switcher_layouts: [list, column, grid, month, todos]
             legend: chips
         card_mod: *paper
-      - type: media-control
+      - <<: &kitchen_music
+          type: custom:state-switch
+          entity: template
+          default: echo
+          template: >-
+            {% set panel = states('media_player.kitchen_kitchen_panel_media_player') %}
+            {% set echo = states('media_player.kitchen_kitchen_echo_show') %}
+            {% set missing = ['unknown', 'unavailable'] %}
+            {% if panel == 'playing' %}panel
+            {% elif echo == 'playing' %}echo
+            {% elif panel == 'paused' or (echo in missing and panel not in missing) %}panel
+            {% elif echo not in missing %}echo
+            {% else %}offline{% endif %}
+          states:
+            panel:
+              type: media-control
+              entity: media_player.kitchen_kitchen_panel_media_player
+              name: Kitchen panel
+              card_mod: *paper
+            echo:
+              type: media-control
+              entity: media_player.kitchen_kitchen_echo_show
+              name: Echo Show
+              card_mod: *paper
+            offline:
+              type: markdown
+              content: Kitchen audio offline
+              card_mod: *paper
         view_layout: {grid-area: music}
-        entity: media_player.family_room
-        card_mod: *paper
       - type: custom:whiteboard-canvas-card
         view_layout: {grid-area: canvas}
         card_mod: *paper
@@ -134,23 +134,32 @@ views:
         hide_header: true
         full_height: false
         smart_contrast: true
-      - type: tile
-        view_layout: {grid-area: lights}
-        entity: light.family_room_group
-        name: Lights
-        icon: mdi:lightbulb-group-outline
-        tap_action: &details {action: more-info}
-        icon_tap_action: *details
-        hold_action: &all_lights {action: navigate, navigation_path: /wall-panel/lights}
-        icon_hold_action: *all_lights
-        card_mod: *paper
-      - type: tile
-        view_layout: {grid-area: climate}
-        entity: climate.downstairs_2
-        name: Downstairs
-        features:
-          - type: target-temperature
-        card_mod: *paper
+      - type: vertical-stack
+        view_layout: {grid-area: controls}
+        cards:
+          - type: heading
+            heading: Kitchen
+            heading_style: title
+            icon: mdi:countertop-outline
+            tap_action: &rooms {action: navigate, navigation_path: /wall-panel/rooms}
+            card_mod: &room_target
+              style: |
+                .content[role="button"] { min-height: 44px; flex: 1; }
+          - type: tile
+            entity: light.kitchen_group
+            name: Lights
+            icon: mdi:lightbulb-group-outline
+            tap_action: &details {action: more-info}
+            icon_tap_action: *details
+            hold_action: &all_lights {action: navigate, navigation_path: /wall-panel/lights}
+            icon_hold_action: *all_lights
+            card_mod: *paper
+          - type: tile
+            entity: climate.downstairs_2
+            name: Downstairs
+            features:
+              - type: target-temperature
+            card_mod: *paper
 
   - title: Choose a room
     path: rooms
@@ -165,15 +174,15 @@ views:
             square: false
             cards:
               - <<: &choice {type: button, icon_height: 32px}
-                name: Family Room
-                icon: mdi:sofa
+                name: Kitchen
+                icon: mdi:countertop-outline
                 tap_action:
                   <<: &choose {action: navigate, navigation_replace: true}
                   navigation_path: /wall-panel/home
               - <<: *choice
-                name: Kitchen
-                icon: mdi:countertop-outline
-                tap_action: {<<: *choose, navigation_path: /wall-panel/kitchen}
+                name: Family Room
+                icon: mdi:sofa
+                tap_action: {<<: *choose, navigation_path: /wall-panel/room}
               - <<: *choice
                 name: Dining Room
                 icon: mdi:table-chair
@@ -286,18 +295,7 @@ views:
                   service: script.turn_on
                   target:
                     entity_id: script.1594508840105
-          - &music
-            <<: &now_playing
-              type: tile
-              icon: mdi:music-note
-              state_content: [state, media_title, media_artist]
-              tap_action: {action: none}
-              icon_tap_action: {action: none}
-              hold_action: {action: more-info}
-              icon_hold_action: {action: more-info}
-              grid_options: {columns: full}
-            name: Music · Family Room
-            entity: media_player.family_room
+          - *kitchen_music
           - &whiteboard
             type: custom:wall-whiteboard
             grid_options: {columns: full, rows: auto}
@@ -317,7 +315,18 @@ views:
               - *downstairs
               - *alarm
               - *away
-          - *music
+          - &music
+            <<: &now_playing
+              type: tile
+              icon: mdi:music-note
+              state_content: [state, media_title, media_artist]
+              tap_action: {action: none}
+              icon_tap_action: {action: none}
+              hold_action: {action: more-info}
+              icon_hold_action: {action: more-info}
+              grid_options: {columns: full}
+            name: Music · Family Room
+            entity: media_player.family_room
           - *whiteboard
 
   - <<: *room_view
@@ -441,6 +450,9 @@ views:
           - type: heading
             heading: Family Room
             heading_style: title
+            icon: mdi:sofa
+            tap_action: *rooms
+            card_mod: *room_target
           - type: light
             entity: light.family_room_group
             name: Family Room Lights

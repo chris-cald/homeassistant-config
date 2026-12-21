@@ -58,20 +58,24 @@ async def test(folder, package, view):
     await hass.async_block_till_done()
     for kind, weekday in [('trash', 1), ('recycling', 3)]:
         state = hass.states.get('sensor.wall_' + kind)
-        assert state and int(state.state) == (weekday - date.today().weekday()) % 7, state
+        days = (weekday - date.today().weekday()) % 7
+        assert state and int(state.state) == days, state
+        assert (date.today() + timedelta(days=days)).isoformat() in state.attributes
     from homeassistant.helpers.template import Template
-    pickup = Template(next(c['content'] for c in view['cards'] if c['type'] == 'markdown'), hass)
+    music = next(c for c in view['cards'] if c['type'] == 'custom:state-switch')
+    source = Template(music['template'], hass)
+    for panel, echo, expected in [('unavailable','idle','echo'), ('idle','playing','echo'),
+                                  ('playing','playing','panel'), ('paused','playing','echo'),
+                                  ('paused','idle','panel'), ('idle','unavailable','panel'),
+                                  ('unavailable','unavailable','offline')]:
+        hass.states.async_set(music['states']['panel']['entity'], panel)
+        hass.states.async_set(music['states']['echo']['entity'], echo)
+        assert source.async_render() == expected, (panel, echo, source.async_render())
+    print('Weekly WCS date keys and Kitchen audio selection passed')
     def today():
         return [p for p in ('chris', 'melanie', 'jackson', 'miles', 'connor', 'sydney')
                 if hass.states.is_state(f'binary_sensor.wall_{p}_today', 'on')]
 
-    hass.states.async_set('sensor.wall_trash', '0')
-    hass.states.async_set('sensor.wall_recycling', '1')
-    assert pickup.async_render() == '**Trash** Today · **Recycling** Tomorrow'
-    hass.states.async_set('sensor.wall_trash', 'unavailable')
-    hass.states.async_set('sensor.wall_recycling', '2')
-    assert pickup.async_render() == '**Trash** — · **Recycling** 2 days'
-    print('Weekly WCS sensors and pickup card passed')
     sensor = 'binary_sensor.wall_commitments'
     state = hass.states.get(sensor)
     assert state and sorted(state.attributes['people']) == ['person.chris','person.jo','person.miles','person.pat'], state

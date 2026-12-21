@@ -4,7 +4,7 @@ export {};
 type Entry = {summary?:string; description?:string; location?:string; _entityId:string;
   start?:{dateTime?:string}; _sourceStart?:{dateTime?:string}};
 type Place = {friendly_name?:string; latitude?:number; longitude?:number};
-type States = Record<string, {attributes:Place}>;
+type States = Record<string, {state:string; attributes:Place}>;
 type Agenda = HTMLElement & {
   config?: {entities: (string | {entity:string})[]; hide_when_empty?:boolean};
   hass?: {states:States};
@@ -18,8 +18,39 @@ const home = /^\/wall-panel(?:\/home)?\/?$/;
 function family(card: Agenda) {
   const ids = card.config?.entities?.map(e => typeof e === 'string' ? e : e.entity);
   // A zero-match selection must never hide the reset control.
-  return home.test(location.pathname) && !card.preview && !card.editMode && !card.overlayFrame && !card.config?.hide_when_empty &&
+  return home.test(location.pathname) && !card.preview && !card.editMode && !card.config?.hide_when_empty &&
     ids?.includes('calendar.family') && ids.every(id => id === 'calendar.family' || id === 'calendar.miles');
+}
+
+// Match WCS date keys to Calendar Card Pro's own local day IDs, including
+// empty days and the month overlay. No synthetic events or weekday math.
+function pickups(card: Agenda, active: boolean) {
+  const root = card.shadowRoot;
+  if (!root) return;
+  if (!active) {
+    root.querySelectorAll('.wall-pickup').forEach(icon => icon.remove());
+    return;
+  }
+  for (const date of root.querySelectorAll('[id^="calendar-card-day-"]')) {
+    const day = date.id.slice(-10);
+    for (const [kind,icon,color] of [['Trash','delete-outline','var(--secondary-text-color)'],['Recycling','recycle','#38865e']]) {
+      const sensor = card.hass?.states['sensor.wall_'+kind.toLowerCase()];
+      const label = kind+' pickup';
+      const current = date.querySelector(`.wall-pickup[aria-label="${label}"]`);
+      if (!sensor || ['unavailable','unknown'].includes(sensor.state) || !Object.hasOwn(sensor.attributes,day)) {
+        current?.remove();
+      } else if (!current) {
+        const mark = document.createElement('ha-icon');
+        mark.className = 'wall-pickup';
+        mark.setAttribute('icon','mdi:'+icon);
+        mark.setAttribute('role','img');
+        mark.setAttribute('aria-label',label);
+        mark.title = label;
+        mark.style.cssText = `--mdc-icon-size:18px;color:${color};margin-inline-start:3px`;
+        (date.querySelector('.column-date-content .weekday') ?? date).append(mark);
+      }
+    }
+  }
 }
 
 // Same local location rule as packages/wall_day.yaml. Never geocode an address.
@@ -125,10 +156,8 @@ function filters(card: Agenda, visible: () => Entry[]) {
   };
   window.addEventListener('pointerdown',activity,true);
   window.addEventListener('keydown',activity,true);
-  const tick = setInterval(countdown,60000);
   update();
   return {bar,countdown,remove() {
-    clearInterval(tick);
     clearTimeout(idle);
     window.removeEventListener('pointerdown',activity,true);
     window.removeEventListener('keydown',activity,true);
@@ -147,6 +176,7 @@ customElements.whenDefined('calendar-card-pro').then(ctor => {
       typeof Card.prototype.requestUpdate !== 'function') return;
   function attach(card: Agenda) {
     let row: ReturnType<typeof filters> | undefined;
+    let tick: number | undefined;
     const route = () => {
       if (row || family(card)) card.requestUpdate();
     };
@@ -157,7 +187,15 @@ customElements.whenDefined('calendar-card-pro').then(ctor => {
         route();
       },
       hostUpdated() {
-        const header = card.isConnected && family(card) && card.shadowRoot?.querySelector('ha-card.calendar-card-pro > .header-container');
+        const active = card.isConnected && !!family(card);
+        pickups(card,active);
+        // The card skips renders for unrelated HA state changes (including WCS).
+        if (active && !tick) tick = window.setInterval(() => {
+          row?.countdown();
+          pickups(card,true);
+        },60000);
+        if (!active) { clearInterval(tick); tick = undefined; }
+        const header = active && !card.overlayFrame && card.shadowRoot?.querySelector('ha-card.calendar-card-pro > .header-container');
         if (!header) {
           row?.remove();
           row = undefined;
@@ -169,6 +207,8 @@ customElements.whenDefined('calendar-card-pro').then(ctor => {
         row.countdown();
       },
       hostDisconnected() {
+        clearInterval(tick);
+        tick = undefined;
         window.removeEventListener('location-changed',route);
         window.removeEventListener('popstate',route);
         row?.remove();
