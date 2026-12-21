@@ -113,18 +113,27 @@ test('camera overview expands any snapshot and returns without fetching again', 
   await open.tap();
   const viewer = cameras.getByRole('dialog');
   const names = ['Front door','Kitchen door','Driveway'];
-  for (const name of names) await viewer.getByRole('img',{name}).waitFor();
+  const chip = name => viewer.getByRole('button',{name,exact:true});
+  const image = name => viewer.getByRole('img',{name});
+  for (const name of names) await image(name).waitFor();
+  const frame = await viewer.boundingBox();
+  const tiles = await Promise.all(names.map(name => image(name).boundingBox()));
+  assert.ok(tiles[0].width > tiles[1].width && tiles[0].width > tiles[2].width,'Front door is primary');
+  assert.equal(await chip('All').getAttribute('aria-pressed'),'true');
+  await image('Driveway').tap();
+  assert.equal(await chip('Driveway').getAttribute('aria-pressed'),'true');
   for (const name of names) {
-    assert.equal(await viewer.getByRole('img').count(),3);
-    const image = viewer.getByRole('img',{name});
-    assert.match(await image.getAttribute('src'),/^blob:/);
-    const tile = await image.boundingBox();
-    assert.ok(tile.y >= 0 && tile.y + tile.height <= 800);
-    await viewer.getByRole('button',{name,exact:true}).tap();
+    await chip(name).tap();
+    assert.equal(await chip(name).getAttribute('aria-pressed'),'true');
+    assert.equal(await viewer.getByRole('button',{pressed:true}).count(),1);
     assert.equal(await viewer.getByRole('img').count(),1);
-    assert.ok((await image.boundingBox()).width > tile.width);
-    await viewer.getByRole('button',{name:'All cameras'}).tap();
+    assert.match(await image(name).getAttribute('src'),/^blob:/);
+    assert.ok((await image(name).boundingBox()).width > tiles[0].width);
+    assert.deepEqual(await viewer.boundingBox(),frame);
   }
+  await chip('All').tap();
+  assert.equal(await viewer.getByRole('img').count(),3);
+  assert.deepEqual(await viewer.boundingBox(),frame);
   await page.clock.fastForward(30000);
   assert.deepEqual(requests.slice().sort(),['driveway','front_door','kitchen_door'].map(k=>'/api/camera_proxy/camera.example_'+k));
   await page.keyboard.press('Escape');
@@ -172,7 +181,8 @@ test('Scrypted ring needs a fresh edge; token churn, reconnect, stale or unrelat
   await viewer.getByRole('img',{name:'Front door'}).waitFor();
   assert.equal(await viewer.getByRole('img').count(),1);
   assert.ok(requests.every(path=>path.endsWith('camera.example_front_door')));
-  await viewer.getByRole('button',{name:'All cameras'}).tap();
+  assert.equal(await viewer.getByRole('button',{name:'Front door',exact:true}).getAttribute('aria-pressed'),'true');
+  await viewer.getByRole('button',{name:'All',exact:true}).tap();
   await viewer.getByRole('img',{name:'Kitchen door'}).waitFor();
   await viewer.getByRole('img',{name:'Driveway'}).waitFor();
   await page.clock.fastForward(55000);
@@ -342,7 +352,7 @@ test('disconnect closes a manual viewer and drops its in-flight snapshot', async
 test('a queued manual viewer close cannot dismiss a newer ring', async t => {
   const {page,open,cameras} = await panel(t);
   await open.tap();
-  await cameras.getByRole('button',{name:'Driveway'}).tap();
+  await cameras.getByRole('button',{name:'Driveway',exact:true}).tap();
   await page.evaluate(() => ring());
   await cameras.getByRole('img',{name:'Driveway'}).waitFor();
   await page.clock.fastForward(7000);

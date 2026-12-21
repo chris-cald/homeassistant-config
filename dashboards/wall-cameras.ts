@@ -62,24 +62,31 @@ class WallCameras extends HTMLElement {
         #preview img {height:100%}
         #preview strong {position:absolute;bottom:0;left:0;right:0;padding:8px;background:#000b}
         #preview #dismiss {position:absolute;top:4px;right:4px;background:#000b;width:44px;height:44px;font-size:24px}
-        dialog {border:0;border-radius:16px;color:white;background:#15171a;padding:12px;width:min(92vw,1200px)}
+        dialog {border:0;border-radius:16px;color:white;background:#15171a;padding:12px;width:min(92vw,1200px,calc((92dvh - 80px)*16/9))}
         dialog::backdrop {background:#000a}
-        header {display:flex;align-items:center;gap:8px;margin-bottom:8px}
-        header button:last-child {margin-left:auto}
-        #all {background:#fff2;padding:0 14px}
-        nav {display:grid;grid-template-columns:2fr 1fr;gap:8px}
+        header, #views {display:flex;align-items:center;gap:8px}
+        header {justify-content:space-between;margin-bottom:8px}
+        #views {flex-wrap:wrap}
+        header > button {font-size:24px}
+        #views button {background:#ffffff18;padding:0 16px;font-weight:600}
+        #views button[aria-pressed=true] {background:#f5f1e9;color:#15171a}
+        nav {display:grid;grid-template-columns:2fr 1fr;gap:8px;align-content:center;width:100%;aspect-ratio:16/9}
         nav button {position:relative;padding:0;overflow:hidden;border-radius:10px;background:#08090b;aspect-ratio:16/9;width:100%}
-        nav button:last-child {grid-area:1/1/3/2;align-self:center}
+        nav button:first-child {grid-area:1/1/3/2;align-self:center}
         nav strong {position:absolute;bottom:8px;left:8px;background:#000b;border-radius:6px;padding:5px 9px}
         nav.expanded {display:block}
-        nav.expanded button:not([hidden]) {display:block;max-height:calc(92dvh - 80px)}
+        nav.expanded button:not([hidden]) {display:block;height:100%}
         nav.expanded strong {display:none}
         img {width:100%;object-fit:contain}
         nav img {position:absolute;inset:0;height:100%}
+        @media (max-width:600px) {
+          #views {gap:4px}
+          #views button {padding:0 8px;font-size:14px}
+        }
         @media (orientation:portrait) {
-          nav {grid-template-columns:1fr;max-width:calc((90dvh - 100px)*16/27);margin:auto}
-          nav button:last-child {grid-area:auto}
-          nav.expanded {max-width:none}
+          nav {grid-template-columns:1fr;grid-template-rows:repeat(3,minmax(0,1fr));height:min(159vw,calc(90dvh - 132px));aspect-ratio:auto}
+          nav button {height:100%;aspect-ratio:auto}
+          nav button:first-child {grid-area:auto}
         }
       </style>
       <button id="open" aria-label="View camera snapshots" aria-haspopup="dialog"><ha-icon icon="mdi:cctv"></ha-icon></button>
@@ -87,8 +94,8 @@ class WallCameras extends HTMLElement {
         <button aria-haspopup="dialog"><span></span><strong></strong></button>
         <button id="dismiss" aria-label="Dismiss camera preview">×</button>
       </div>
-      <dialog aria-labelledby="title">
-        <header><strong id="title">Camera snapshots</strong><button id="all" hidden>All cameras</button><button autofocus>Close</button></header>
+      <dialog aria-label="Camera snapshots">
+        <header><div id="views" role="group" aria-label="Camera view"></div><button autofocus aria-label="Close">×</button></header>
         <nav aria-label="Cameras"></nav>
       </dialog>`;
     const dialog = this.root.querySelector('dialog')!;
@@ -213,13 +220,18 @@ class WallCameras extends HTMLElement {
   private view(initial?:Camera) {
     const dialog = this.root.querySelector('dialog')!;
     const nav = dialog.querySelector('nav')!;
-    const all = dialog.querySelector<HTMLButtonElement>('#all')!;
-    const title = dialog.querySelector('#title')!;
+    const views = dialog.querySelector('#views')!;
     const until = this.until;
+    const chips = [undefined,...cameras].map(camera => {
+      const chip = document.createElement('button');
+      chip.textContent = camera?.name ?? 'All';
+      chip.onclick = () => select(camera);
+      return {camera,chip};
+    });
+    views.replaceChildren(...chips.map(({chip}) => chip));
     nav.replaceChildren();
     const tiles = cameras.map(camera => {
       const button = document.createElement('button');
-      button.setAttribute('aria-label',camera.name);
       const image = document.createElement('span');
       const label = document.createElement('strong');
       label.textContent = camera.name;
@@ -229,22 +241,19 @@ class WallCameras extends HTMLElement {
       return {camera,button,image};
     });
     const select = (selected?:Camera) => {
-      const previous = nav.querySelector<HTMLButtonElement>('[aria-expanded=true]');
-      title.textContent = selected ? `${selected.name} · Snapshot` : 'Camera snapshots';
       nav.classList.toggle('expanded',!!selected);
-      all.hidden = !selected;
+      for (const {camera,chip} of chips) chip.setAttribute('aria-pressed',String(camera === selected));
       for (const {camera,button,image} of tiles) {
         button.hidden = !!selected && camera !== selected;
+        button.setAttribute('aria-label',camera === selected ? 'Show all cameras' : `Expand ${camera.name}`);
         button.setAttribute('aria-expanded',String(camera === selected));
         if (!button.hidden && !image.hasChildNodes()) this.snapshot(camera,image);
       }
-      if (!selected) previous?.focus();
     };
-    all.onclick = () => select();
     select(initial);
     dialog.onclose = () => {
       if (dialog.open) return;
-      all.onclick = null;
+      views.replaceChildren();
       dialog.onclose = null;
       nav.replaceChildren();
       if (this.until === until) this.clearPreview();
