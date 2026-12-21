@@ -11,19 +11,24 @@ const views = JSON.parse(execFileSync('ruby', ['-ryaml', '-rjson', '-e',
   'dashboards/wall-panel.yaml'])).views;
 const [home] = views;
 const find = type => home.cards.find(c => c.type === type);
+const area = name => home.cards.find(c => c.view_layout?.['grid-area'] === name);
 
 test('Home keeps room navigation, controls and three-day family agenda', () => {
   assert.equal(home.path, 'home');
   assert.equal(home.type, 'custom:grid-layout');
   assert.equal(find('custom:whiteboard-canvas-card').sync_channel, 'canvas_studio');
-  const music = find('custom:state-switch');
+  const [shortcut,music] = area('music').cards;
+  const tablet = 'media_player.kitchen_kitchen_panel_media_player_2';
+  assert.equal(shortcut.card.heading, 'Tablet Speaker · Browse music');
+  assert.deepEqual(shortcut.card.tap_action, {action:'navigate',navigation_path:'/media-browser/'+tablet});
+  assert.equal(music.states.tablet.entity, tablet);
   assert.equal(music.states.panel.entity, 'media_player.kitchen_kitchen_panel_media_player');
   assert.equal(music.states.echo.entity, 'media_player.kitchen_kitchen_echo_show');
   assert.equal(find('weather-forecast').forecast_slots, 24);
   assert.equal(find('weather-forecast').entity, 'weather.exterior_pirate_weather');
   assert.equal(find('custom:auto-entities'), undefined, 'person and car filters belong in the agenda only');
   assert.equal(find('markdown'), undefined);
-  const [room,lights,climate] = find('vertical-stack').cards;
+  const [room,lights,climate] = area('controls').cards;
   assert.equal(room.heading, 'Kitchen');
   assert.equal(room.tap_action.navigation_path, '/wall-panel/rooms');
   const choices = views.find(v => v.path === 'rooms').sections[0].cards[0].cards;
@@ -63,7 +68,7 @@ test('room media and shared whiteboard', async t => {
     const board = room.sections.at(-1).cards.at(-1);
     assert.equal(board.type, 'custom:wall-whiteboard');
     if (room.path === 'kitchen') {
-      assert.deepEqual(media.states, find('custom:state-switch').states);
+      assert.deepEqual(media.cards, area('music').cards);
       continue;
     }
     assert.equal(media.type, 'tile');

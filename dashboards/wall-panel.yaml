@@ -92,33 +92,62 @@ views:
             legend: chips
         card_mod: *paper
       - <<: &kitchen_music
-          type: custom:state-switch
-          entity: template
-          default: echo
-          template: >-
-            {% set panel = states('media_player.kitchen_kitchen_panel_media_player') %}
-            {% set echo = states('media_player.kitchen_kitchen_echo_show') %}
-            {% set missing = ['unknown', 'unavailable'] %}
-            {% if panel == 'playing' %}panel
-            {% elif echo == 'playing' %}echo
-            {% elif panel == 'paused' or (echo in missing and panel not in missing) %}panel
-            {% elif echo not in missing %}echo
-            {% else %}offline{% endif %}
-          states:
-            panel:
-              type: media-control
-              entity: media_player.kitchen_kitchen_panel_media_player
-              name: Kitchen panel
-              card_mod: *paper
-            echo:
-              type: media-control
-              entity: media_player.kitchen_kitchen_echo_show
-              name: Echo Show
-              card_mod: *paper
-            offline:
-              type: markdown
-              content: Kitchen audio offline
-              card_mod: *paper
+          type: vertical-stack
+          cards:
+            - type: conditional
+              conditions:
+                - condition: state
+                  entity: &panel media_player.kitchen_kitchen_panel_media_player
+                  state_not: [unknown, unavailable]
+                - condition: state
+                  entity: &tablet media_player.kitchen_kitchen_panel_media_player_2
+                  state_not: [unknown, unavailable]
+              card:
+                type: heading
+                heading: Tablet Speaker · Browse music
+                icon: mdi:playlist-music
+                tap_action:
+                  action: navigate
+                  navigation_path: /media-browser/media_player.kitchen_kitchen_panel_media_player_2
+                card_mod: &heading_target
+                  style: |
+                    .content[role="button"] { min-height: 44px; flex: 1; }
+            - type: custom:state-switch
+              entity: template
+              default: echo
+              template: >-
+                {% set panel = states('media_player.kitchen_kitchen_panel_media_player') %}
+                {% set tablet = states('media_player.kitchen_kitchen_panel_media_player_2') %}
+                {% set echo = states('media_player.kitchen_kitchen_echo_show') %}
+                {% set missing = ['unknown', 'unavailable'] %}
+                {% set active = ['playing', 'buffering'] %}
+                {% if panel not in missing and tablet in active %}tablet
+                {% elif panel in active %}panel
+                {% elif echo in active %}echo
+                {% elif panel not in missing and tablet == 'paused' %}tablet
+                {% elif panel == 'paused' or (echo in missing and panel not in missing) %}panel
+                {% elif echo not in missing %}echo
+                {% else %}offline{% endif %}
+              states:
+                tablet:
+                  type: media-control
+                  entity: *tablet
+                  name: Tablet Speaker
+                  card_mod: *paper
+                panel:
+                  type: media-control
+                  entity: *panel
+                  name: Kitchen panel
+                  card_mod: *paper
+                echo:
+                  type: media-control
+                  entity: media_player.kitchen_kitchen_echo_show
+                  name: Echo Show
+                  card_mod: *paper
+                offline:
+                  type: markdown
+                  content: Kitchen audio offline
+                  card_mod: *paper
         view_layout: {grid-area: music}
       - type: custom:whiteboard-canvas-card
         view_layout: {grid-area: canvas}
@@ -142,9 +171,7 @@ views:
             heading_style: title
             icon: mdi:countertop-outline
             tap_action: &rooms {action: navigate, navigation_path: /wall-panel/rooms}
-            card_mod: &room_target
-              style: |
-                .content[role="button"] { min-height: 44px; flex: 1; }
+            card_mod: *heading_target
           - type: tile
             entity: light.kitchen_group
             name: Lights
@@ -452,7 +479,7 @@ views:
             heading_style: title
             icon: mdi:sofa
             tap_action: *rooms
-            card_mod: *room_target
+            card_mod: *heading_target
           - type: light
             entity: light.family_room_group
             name: Family Room Lights

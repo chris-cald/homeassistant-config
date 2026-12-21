@@ -62,7 +62,7 @@ async def test(folder, package, view):
         assert state and int(state.state) == days, state
         assert (date.today() + timedelta(days=days)).isoformat() in state.attributes
     from homeassistant.helpers.template import Template
-    music = next(c for c in view['cards'] if c['type'] == 'custom:state-switch')
+    shortcut, music = next(c for c in view['cards'] if c['view_layout']['grid-area'] == 'music')['cards']
     source = Template(music['template'], hass)
     for panel, echo, expected in [('unavailable','idle','echo'), ('idle','playing','echo'),
                                   ('playing','playing','panel'), ('paused','playing','echo'),
@@ -71,6 +71,14 @@ async def test(folder, package, view):
         hass.states.async_set(music['states']['panel']['entity'], panel)
         hass.states.async_set(music['states']['echo']['entity'], echo)
         assert source.async_render() == expected, (panel, echo, source.async_render())
+    for tablet, panel, echo, expected in [('idle','idle','idle','echo'), ('idle','idle','playing','echo'),
+                                          ('playing','playing','playing','tablet'), ('buffering','idle','idle','tablet'),
+                                          ('paused','paused','playing','echo'), ('paused','paused','idle','tablet'),
+                                          ('unavailable','playing','idle','panel'), ('idle','unavailable','unavailable','offline')]:
+        for key, state in [('tablet',tablet), ('panel',panel), ('echo',echo)]:
+            hass.states.async_set(music['states'][key]['entity'], state)
+        assert source.async_render() == expected, (tablet, panel, echo, source.async_render())
+    assert {c['entity'] for c in shortcut['conditions']} == {music['states'][k]['entity'] for k in ('panel','tablet')}
     print('Weekly WCS date keys and Kitchen audio selection passed')
     def today():
         return [p for p in ('chris', 'melanie', 'jackson', 'miles', 'connor', 'sydney')
