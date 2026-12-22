@@ -19,8 +19,9 @@ test('Home keeps room navigation, controls and three-day family agenda', () => {
   assert.equal(find('custom:whiteboard-canvas-card').sync_channel, 'canvas_studio');
   const [shortcut,music] = area('music').cards;
   const tablet = 'media_player.kitchen_kitchen_panel_media_player_2';
-  assert.equal(shortcut.card.heading, 'Tablet Speaker · Browse music');
-  assert.deepEqual(shortcut.card.tap_action, {action:'navigate',navigation_path:'/media-browser/'+tablet});
+  assert.equal(shortcut.card.type, 'custom:wall-music');
+  assert.equal(shortcut.card.entity, tablet);
+  assert.deepEqual(shortcut.card.profiles, {Chris:'chris', Melanie:'melanie', Guest:'wall_guest'});
   assert.equal(music.states.tablet.entity, tablet);
   assert.equal(music.states.panel.entity, 'media_player.kitchen_kitchen_panel_media_player');
   assert.equal(music.states.echo.entity, 'media_player.kitchen_kitchen_echo_show');
@@ -57,6 +58,70 @@ test('Home keeps room navigation, controls and three-day family agenda', () => {
   assert.equal(calendar.tap_action.action, 'overlay');
   assert.equal(calendar.overlay.view, 'month');
   assert.equal(calendar.hold_action.action, 'add-event');
+});
+
+test('music profiles isolate requests and never send a stream to the Echo', async t => {
+  const dir = mkdtempSync(tmpdir()+'/wall-music-');
+  t.after(() => rmSync(dir,{recursive:true,force:true}));
+  execFileSync('tsc', ['--strict','--target','ES2022','--outDir',dir,'dashboards/wall-music.ts'], {stdio:'inherit'});
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const p = await browser.newPage({viewport:{width:360,height:680},hasTouch:true});
+  p.setDefaultTimeout(3000);
+  await p.addScriptTag({path:dir+'/wall-music.js'});
+  await p.evaluate(config => {
+    const card = document.createElement('wall-music');
+    card.setConfig(config);
+    window.calls = [];
+    card.hass = {callWS: async req => {
+      if (req.type==='config/entity_registry/get' && req.entity_id===config.entity)
+        return {config_entry_id:'ma',platform:'music_assistant'};
+      calls.push(req);
+      const {username} = req.service_data;
+      if (username==='wall_guest' && !window.guestReady) throw {code:'service_validation_error'};
+      if (username==='chris') return new Promise(resolve => window.finish = () => resolve({response:{items:[{name:'Private',uri:'library://playlist/7'}]}}));
+      if (req.service==='play_media') {
+        if (!window.free) throw {message:'Stream limit reached'};
+        return;
+      }
+      if (req.service==='search') return {response:{tracks:[{name:'Morning',uri:'library://track/8',media_type:'track'}]}};
+      return {response:{items:[{name:'Jazz',uri:'library://playlist/1',media_type:'playlist'}]}};
+    }};
+    document.body.append(card);
+  }, area('music').cards[0].card);
+  const tap = name => p.getByRole('button',{name,exact:true}).tap();
+  await tap('Browse music as Chris');
+  await p.waitForFunction(() => !!window.finish);
+  await tap('Done');
+  await tap('Browse music as Guest');
+  await p.getByText(/Guest.*not set up/i).waitFor();
+  await p.evaluate(() => finish());
+  assert.equal(await p.getByText('Private').count(),0);
+  await tap('Done');
+  await tap('Browse music as Melanie');
+  await p.getByText('Jazz',{exact:true}).waitFor();
+  await p.getByRole('searchbox').fill('Morning');
+  await p.getByRole('searchbox').press('Enter');
+  await p.getByText('Morning',{exact:true}).tap();
+  await p.getByText(/one stream/i).waitFor();
+  await p.evaluate(() => window.free = true);
+  await p.getByText('Morning',{exact:true}).tap();
+  await p.getByRole('dialog').waitFor({state:'hidden'});
+  await p.evaluate(() => window.guestReady = true);
+  await tap('Browse music as Guest');
+  await p.getByText('Jazz',{exact:true}).tap();
+  const calls = await p.evaluate(() => window.calls);
+  assert.deepEqual(calls.map(c=>[c.service,c.service_data.username]), [
+    ['get_library','chris'],['get_library','wall_guest'],['get_library','melanie'],['search','melanie'],
+    ['play_media','melanie'],['play_media','melanie'],['get_library','wall_guest'],['play_media','wall_guest']]);
+  assert.equal(calls[3].service_data.name,'Morning');
+  for (const req of calls) {
+    assert.equal(req.domain,'music_assistant');
+    if (req.service==='play_media') {
+      assert.equal(req.target.entity_id,'media_player.kitchen_kitchen_panel_media_player_2');
+      assert.equal(req.service_data.media_id,req.service_data.username==='melanie'?'library://track/8':'library://playlist/1');
+    } else assert.equal(req.service_data.config_entry_id,'ma');
+  }
 });
 
 test('room media and shared whiteboard', async t => {

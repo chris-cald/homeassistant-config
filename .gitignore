@@ -10,6 +10,7 @@
 # First-party source and test only; generated /www JS stays on the host.
 !/dashboards/wall-whiteboard.ts
 !/dashboards/wall-canvas.ts
+!/dashboards/wall-music.ts
 !/dashboards/wall-cameras.ts
 !/dashboards/wall-cameras.test.cjs
 !/dashboards/test_wall_day.py

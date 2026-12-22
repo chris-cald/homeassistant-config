@@ -103,15 +103,9 @@ views:
                   entity: &tablet media_player.kitchen_kitchen_panel_media_player_2
                   state_not: [unknown, unavailable]
               card:
-                type: heading
-                heading: Tablet Speaker · Browse music
-                icon: mdi:playlist-music
-                tap_action:
-                  action: navigate
-                  navigation_path: /media-browser/media_player.kitchen_kitchen_panel_media_player_2
-                card_mod: &heading_target
-                  style: |
-                    .content[role="button"] { min-height: 44px; flex: 1; }
+                type: custom:wall-music
+                entity: *tablet
+                profiles: {Chris: chris, Melanie: melanie, Guest: wall_guest}
             - type: custom:state-switch
               entity: template
               default: echo
@@ -171,7 +165,9 @@ views:
             heading_style: title
             icon: mdi:countertop-outline
             tap_action: &rooms {action: navigate, navigation_path: /wall-panel/rooms}
-            card_mod: *heading_target
+            card_mod: &heading_target
+              style: |
+                .content[role="button"] { min-height: 44px; flex: 1; }
           - type: tile
             entity: light.kitchen_group
             name: Lights
