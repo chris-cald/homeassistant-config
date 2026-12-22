@@ -1,5 +1,7 @@
 """Run with a local Home Assistant Python environment. No HA server or devices."""
 import asyncio
+import shutil
+import sys
 import tempfile
 from pathlib import Path
 
@@ -49,8 +51,9 @@ async def test(folder):
     assert await bootstrap.async_load_base_functionality(hass)
     hass.auth = await auth.auth_manager_from_config(hass, [], [])
     config = load_yaml(ROOT / 'packages/room_media.yaml')['room_media']
-    av = load_yaml(ROOT / 'packages/rooms/family_room.yaml')['family_room_config']['media_player']
-    config['media_player'].extend(av)
+    assert 'media_player' not in config
+    assert 'media_player' not in load_yaml(ROOT / 'packages/rooms/family_room.yaml')['family_room_config']
+    config.update(load_yaml(ROOT / 'migrations/room_media.yaml')['room_media_import'])
     config['http'] = {'server_host': '127.0.0.1', 'server_port': 18240}
     for domain in ('homeassistant', 'input_select', 'media_player'):
         assert await setup.async_setup_component(hass, domain, config), domain
@@ -89,7 +92,17 @@ async def test(folder):
 
     try:
         kitchen = 'media_player.kitchen_media'
-        assert hass.states.get(kitchen), 'missing Kitchen universal player'
+        entries = hass.config_entries.async_entries('custom_universal_media_player')
+        assert len(entries) == 4 and all(e.supports_reconfigure for e in entries)
+        for entry in entries:
+            assert await hass.config_entries.async_reload(entry.entry_id)
+            await hass.async_block_till_done()
+        assert hass.states.get(kitchen).attributes['active_child'] == tablet.entity_id
+        assert hass.states.get('media_player.game_room_media').attributes['active_child'] == samsung.entity_id
+        assert hass.states.get('media_player.family_room_media').attributes['active_child'] == 'media_player.family_room'
+        assert hass.states.get('media_player.family_room').attributes['active_child'] == receiver.entity_id
+        assert not log
+        print('Four UI entries retain their targets after reload')
         await select('kitchen', 'Tablet', tablet)
         await call('media_player.volume_set', kitchen, volume_level=0.2)
         assert log == [(tablet.entity_id, 'volume', 0.2)], log
@@ -171,4 +184,5 @@ async def test(folder):
 
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as folder:
+        shutil.copytree(sys.argv[1], Path(folder) / 'custom_components/custom_universal_media_player')
         asyncio.run(test(folder))

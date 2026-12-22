@@ -1,0 +1,87 @@
+# One-time import only. Leaving this in packages/ overwrites later UI edits.
+room_media_import:
+  media_player:
+    - platform: custom_universal_media_player
+      name: Kitchen Media
+      unique_id: kitchen_room_media
+      children:
+        - media_player.kitchen_kitchen_panel_media_player_2
+        - media_player.kitchen_kitchen_panel_media_player
+        - media_player.kitchen_kitchen_echo_show
+      active_child_template: >-
+        {% set panel = 'media_player.kitchen_kitchen_panel_media_player' %}
+        {% set music = 'media_player.kitchen_kitchen_panel_media_player_2' %}
+        {% set active = ['playing', 'buffering'] %}
+        {% if is_state('input_select.kitchen_target', 'Echo Show') %}
+          media_player.kitchen_kitchen_echo_show
+        {% elif not has_value(panel) or not has_value(music)
+                or (states(panel) in active and states(music) not in active) %}
+          {{ panel }}
+        {% else %}
+          {{ music }}
+        {% endif %}
+
+    - platform: custom_universal_media_player
+      name: Family Room Media
+      unique_id: family_room_media
+      children:
+        - media_player.family_room
+        - media_player.family_room_marantz_nr1606
+        - media_player.family_room_family_room_echo
+      active_child_template: >-
+        {{ {'Marantz music': 'media_player.family_room_marantz_nr1606',
+            'Echo': 'media_player.family_room_family_room_echo'}
+           .get(states('input_select.family_room_target'), 'media_player.family_room') }}
+
+    - platform: custom_universal_media_player
+      name: Game Room Media
+      unique_id: game_room_media
+      children:
+        - media_player.samsung_un65js8000
+        - media_player.game_room_tv
+        - media_player.game_room_game_room_echo
+      active_child_template: >-
+        {{ {'Apple TV': 'media_player.game_room_tv',
+            'Echo': 'media_player.game_room_game_room_echo'}
+           .get(states('input_select.game_room_target'), 'media_player.samsung_un65js8000') }}
+
+    - platform: custom_universal_media_player
+      unique_id: family_room_universal
+      name: Family Room
+      children:
+        - media_player.family_room_apple_tv
+        - media_player.family_room_lg_tv
+        - media_player.family_room_receiver
+      active_child_template: >-
+        {% set avr = 'media_player.family_room_receiver' %}
+        {% set child = {'Apple TV': 'media_player.family_room_apple_tv',
+                        'TV Audio': 'media_player.family_room_lg_tv'}.get(state_attr(avr, 'source')) %}
+        {{ child if child and has_value(child) and states(avr) not in ['off', 'unknown', 'unavailable'] else avr }}
+      commands:
+        turn_on:
+          action: script.media_player_family_room_turn_on_tv
+          target: {}
+        turn_off:
+          action: script.media_player_family_room_turn_off_tv
+          target: {}
+        volume_up:
+          action: media_player.volume_up
+          target: &receiver
+            entity_id: media_player.family_room_receiver
+        volume_down:
+          action: media_player.volume_down
+          target: *receiver
+        volume_mute:
+          action: media_player.volume_mute
+          target: *receiver
+        volume_set:
+          action: media_player.volume_set
+          target: *receiver
+        select_source:
+          action: media_player.select_source
+          target: *receiver
+      attributes:
+        is_volume_muted: media_player.family_room_receiver|is_volume_muted
+        volume_level: media_player.family_room_receiver|volume_level
+        source: media_player.family_room_receiver|source
+        source_list: media_player.family_room_receiver|source_list
