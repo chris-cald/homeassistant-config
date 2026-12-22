@@ -18,15 +18,16 @@ test('Home keeps room navigation, controls and three-day family agenda', () => {
   assert.equal(home.type, 'sections');
   assert.equal(find('custom:whiteboard-canvas-card').sync_channel, 'canvas_studio');
   assert.equal(find('custom:whiteboard-canvas-card').enable_sync, true);
-  assert.deepEqual(home.sections[2].cards.map(c => c.type), ['entities','media-control']);
-  assert.deepEqual(find('entities').entities, ['input_select.kitchen_target']);
+  assert.deepEqual(home.sections[2].cards.map(c => c.type), ['media-control']);
   assert.equal(find('media-control').entity, 'media_player.kitchen_media');
   assert.equal(find('weather-forecast').forecast_slots, 24);
   assert.equal(find('weather-forecast').entity, 'weather.exterior_pirate_weather');
   assert.equal(find('custom:auto-entities'), undefined, 'person and car filters belong in the agenda only');
   assert.equal(find('markdown'), undefined);
   const room = find('heading');
-  const [lights,climate] = room.badges;
+  const [lights,climate,cameras] = room.badges;
+  assert.equal(cameras.entity,'binary_sensor.argyle_all_cameras_cycle_motion');
+  assert.deepEqual(cameras.tap_action,{action:'fire-dom-event',wall_cameras:true});
   assert.equal(room.heading, 'Kitchen');
   assert.equal(room.tap_action.navigation_path, '/wall-panel/rooms');
   const choices = views.find(v => v.path === 'rooms').sections[0].cards[0].cards;
@@ -119,6 +120,57 @@ test('music profiles isolate requests and never send a stream to the Echo', asyn
   }
 });
 
+test('Kitchen More Info remembers a local profile and never moves playback on selection', async t => {
+  const dir = mkdtempSync(tmpdir()+'/wall-info-');
+  t.after(() => rmSync(dir,{recursive:true,force:true}));
+  execFileSync('tsc',['--strict','--target','ES2022','--outDir',dir,'dashboards/wall-music.ts'],{stdio:'inherit'});
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const p = await browser.newPage({viewport:{width:360,height:680},hasTouch:true});
+  p.setDefaultTimeout(2500);
+  await p.route('http://ha.test/**',r=>r.fulfill({body:'<body></body>',contentType:'text/html'}));
+  await p.goto('http://ha.test/wall-panel/home');
+  await p.addScriptTag({path:dir+'/wall-music.js'});
+  await p.evaluate(async () => {
+    window.calls=[];
+    const target={state:'Tablet', attributes:{options:['Tablet','Echo Show']}};
+    customElements.define('more-info-media_player',class extends HTMLElement {
+      constructor(){super();this.attachShadow({mode:'open'});}
+      addController(c){this.controller=c;}
+      removeController(){this.controller=null;}
+      disconnectedCallback(){this.controller?.hostDisconnected();}
+    });
+    let root=document.body;
+    for (const tag of ['home-assistant','ha-more-info-dialog','ha-more-info-info','more-info-content'])
+      root=root.appendChild(document.createElement(tag)).attachShadow({mode:'open'});
+    window.showInfo=(entity_id='media_player.kitchen_media')=>{
+      const panel=document.createElement('more-info-media_player');
+      panel.stateObj={entity_id};
+      panel.hass={states:{'input_select.kitchen_target':target},callService:async (domain,service,data)=>{
+        calls.push([domain,service,data]);target.state=data.option;panel.controller.hostUpdated();
+      },callWS:async req=>{
+        if(req.type==='config/entity_registry/get')return {platform:'music_assistant',config_entry_id:'ma'};
+        calls.push([req.domain,req.service,req.service_data.username]);return {response:{items:[]}};
+      }};
+      root.replaceChildren(panel);
+      window.dispatchEvent(new CustomEvent('hass-more-info',{detail:{entityId:entity_id}}));
+    };
+    showInfo();
+  });
+  const speaker=p.getByLabel('Speaker',{exact:true}),profile=p.getByLabel('Profile',{exact:true});
+  const browse=p.getByRole('button',{name:'Browse music'});
+  await profile.waitFor();
+  assert.deepEqual(await profile.locator('option').evaluateAll(els=>Object.fromEntries(els.filter(e=>e.value).map(e=>[e.label,e.value]))),legacyMusic.cards[0].card.profiles);
+  await profile.selectOption('melanie');await speaker.selectOption('Echo Show');
+  assert.ok(await browse.isDisabled());await speaker.selectOption('Tablet');
+  await p.evaluate(()=>showInfo());assert.equal(await profile.inputValue(),'melanie');
+  await browse.tap();await p.getByText(/Nothing here/).waitFor();
+  assert.deepEqual(await p.evaluate(()=>calls),[
+    ...['Echo Show','Tablet'].map(option=>['input_select','select_option',{entity_id:'input_select.kitchen_target',option}]),
+    ['music_assistant','get_library','melanie']]);
+  await p.evaluate(()=>showInfo('media_player.family_room'));assert.equal(await speaker.count(),0);
+});
+
 test('room media and shared whiteboard', async t => {
   const rooms = views.filter(v => !v.subview);
   assert.equal(rooms.length, 9);
@@ -184,7 +236,9 @@ test('room media and shared whiteboard', async t => {
     await page.getByRole('button',{name:'Done'}).tap();
     await toolbar.waitFor({state:'hidden'});
     assert.equal(await page.locator('#controlPod').isVisible(),false);
-    assert.ok((await canvas.boundingBox()).height >= 250);
+    const previewHeight = (await canvas.boundingBox()).height;
+    assert.ok(previewHeight >= 250 && previewHeight <= (await open.boundingBox()).height,
+      `Canvas ${previewHeight}px must fit inside the visible preview`);
     await open.press('Enter');
     assert.equal(await ink(),drawn);
     await page.keyboard.press('Escape');
@@ -216,7 +270,18 @@ test('room media and shared whiteboard', async t => {
     assert.ok((await sheet.boundingBox()).width > fit.width*2);
     await pinch(110,25);
     assert.ok(Math.abs((await sheet.boundingBox()).width-fit.width) < 1);
-    await open.tap(); await toolbar.waitFor(); await page.keyboard.press('Escape'); await open.waitFor();
+    await open.tap(); await toolbar.waitFor();
+    const viewport = await canvas.boundingBox(), editor = await sheet.boundingBox();
+    assert.ok(editor.height <= viewport.height + 1 && editor.height >= viewport.height*.9,
+      `All ink should fit on open: sheet ${editor.height}, viewport ${viewport.height}`);
+    assert.ok(Math.abs(editor.y+editor.height/2-viewport.y-viewport.height/2)<3);
+    await page.mouse.move(viewport.x+viewport.width/2,viewport.y+viewport.height/2);
+    await page.mouse.wheel(0,-140);
+    await page.waitForFunction(h=>document.querySelector('whiteboard-canvas-card').shadowRoot
+      .getElementById('sheetContainer').getBoundingClientRect().height>h,editor.height);
+    await page.keyboard.press('Escape'); await open.waitFor();
+    await page.waitForFunction(h=>Math.abs(document.querySelector('whiteboard-canvas-card').shadowRoot
+      .getElementById('sheetContainer').getBoundingClientRect().height-h)<1,fit.height);
     await page.evaluate(() => {
       const other = document.createElement('whiteboard-canvas-card');
       other.setConfig({type:'custom:whiteboard-canvas-card',sync_channel:'other',enable_sync:false});

@@ -43,6 +43,8 @@ views:
                 show_icon: true
                 icon: mdi:video
                 color: orange
+                tap_action: {action: fire-dom-event, wall_cameras: true}
+                hold_action: {action: more-info}
           - type: clock
             clock_size: medium
             show_seconds: false
@@ -108,9 +110,6 @@ views:
             card_mod: *paper
       - type: grid
         cards:
-          - type: entities
-            entities: [input_select.kitchen_target]
-            card_mod: *paper
           - type: media-control
             entity: media_player.kitchen_media
             card_mod: *paper

@@ -131,7 +131,8 @@ function preview(studio: Studio) {
         background:transparent;color:inherit;border:none;margin:0;padding:0;overflow:hidden}
       dialog:modal {position:fixed;inset:0;height:100dvh;background:var(--card-background-color,white)}
       dialog ha-card {display:flex;flex-direction:column;height:100%;box-sizing:border-box}
-      dialog .viewport {flex:1;min-height:0}
+      /* Override Canvas Studio's .viewport.full-height 400px minimum. */
+      dialog #viewport {flex:1;min-height:0}
       dialog[open] .card-header {display:flex!important;padding-right:94px!important;min-height:56px;box-sizing:border-box}
       #btnToggleFullscreen, .pod-divider:last-of-type,
       dialog:not([open]) :is(.card-header,.toolbar,#controlPod,.canvas-toast,#wall-done), dialog[open] + #wall-edit {display:none!important}
@@ -148,13 +149,12 @@ function preview(studio: Studio) {
   dialog.append(card);
   root.append(template.content, document.createElement('wall-cameras'));
   if (studio._config.enable_sync) privateSync(studio, dialog, edit);
-  // Native fit clamps at 25%, which clips a tall drawing on a short panel.
+  // Native fit clamps at 25%, which can clip tall drawings even in the editor.
   const nativeFit = studio.fitViewportToCenter.bind(studio);
   const {viewport} = studio;
   let minimum = 1, centerX = 0, centerY = 0;
   studio.fitViewportToCenter = () => {
     const label = nativeFit();
-    if (dialog.open) return label;
     const {minX,minY,maxX,maxY} = studio.bounds;
     const w = viewport.clientWidth, h = viewport.clientHeight;
     if (!w || !h) return label;
@@ -164,7 +164,8 @@ function preview(studio: Studio) {
       centerY = studio.panY;
       return label;
     }
-    minimum = Math.min(w*.94/(maxX-minX), h*.94/(maxY-minY));
+    // Keep small marks inside the editor's native 5x zoom limit.
+    minimum = Math.min(w*.94/(maxX-minX), h*.94/(maxY-minY), dialog.open ? 5 : Infinity);
     studio.scale = minimum;
     studio.panX = centerX = (w - (minX+maxX)*minimum)/2;
     studio.panY = centerY = (h - (minY+maxY)*minimum)/2;

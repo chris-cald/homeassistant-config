@@ -55,7 +55,6 @@ class WallCameras extends HTMLElement {
     this.root.innerHTML = `
       <style>
         button {font:inherit;color:inherit;background:transparent;border:0;border-radius:22px;min-height:44px;min-width:44px;cursor:pointer}
-        #open {position:absolute;right:6px;bottom:6px;background:var(--card-background-color,white);box-shadow:0 1px 6px #0003}
         #preview {position:absolute;inset:0;background:#15171a;color:white;border-radius:16px;overflow:hidden}
         #preview.small {inset:auto 6px 6px auto;width:min(60%,220px);height:min(90%,130px);font-size:14px}
         #preview button {width:100%;height:100%;padding:0}
@@ -89,7 +88,6 @@ class WallCameras extends HTMLElement {
           nav button:first-child {grid-area:auto}
         }
       </style>
-      <button id="open" aria-label="View camera snapshots" aria-haspopup="dialog"><ha-icon icon="mdi:cctv"></ha-icon></button>
       <div id="preview" hidden aria-live="polite">
         <button aria-haspopup="dialog"><span></span><strong></strong></button>
         <button id="dismiss" aria-label="Dismiss camera preview">×</button>
@@ -99,8 +97,7 @@ class WallCameras extends HTMLElement {
         <nav aria-label="Cameras"></nav>
       </dialog>`;
     const dialog = this.root.querySelector('dialog')!;
-    const open = this.root.querySelector<HTMLButtonElement>('#open')!;
-    open.onclick = () => this.view();
+    window.addEventListener('ll-custom',this.openFromBadge);
     this.root.querySelector<HTMLButtonElement>('#dismiss')!.onclick = () => this.clearPreview();
     dialog.querySelector<HTMLButtonElement>('button[autofocus]')!.onclick = () => dialog.close();
     this.observer.observe(parent.querySelector('dialog')!, {attributes:true,attributeFilter:['open']});
@@ -129,10 +126,17 @@ class WallCameras extends HTMLElement {
     this.pointers.clear();
     for (const type of this.activityEvents) document.removeEventListener(type,this.activity,true);
     window.removeEventListener('blur',this.activity);
+    window.removeEventListener('ll-custom',this.openFromBadge);
     window.removeEventListener('location-changed', this.sync);
     window.removeEventListener('popstate', this.sync);
     document.removeEventListener('visibilitychange', this.sync);
   }
+
+  private openFromBadge = (event:Event) => {
+    if (this.hidden || !(event as CustomEvent).detail?.wall_cameras || !this.board._hass?.connected) return;
+    this.clearPreview();
+    this.view();
+  };
 
   private sync = () => {
     this.hidden = document.hidden || !/^\/wall-panel(?:\/home)?\/?$/.test(location.pathname) ||
@@ -144,7 +148,12 @@ class WallCameras extends HTMLElement {
     if (this.hidden || !hass?.connected) {
       this.observed.clear();
       this.clearPreview();
-      this.root.querySelector('dialog')!.close();
+      const viewer = this.root.querySelector('dialog')!;
+      if (viewer.open) {
+        viewer.close();
+        // Disconnect pending snapshots now, before the queued close event.
+        viewer.querySelector('nav')!.replaceChildren();
+      }
       return;
     }
     let best: Trigger | undefined;
@@ -197,7 +206,6 @@ class WallCameras extends HTMLElement {
     this.priority = seconds;
     this.until = time + seconds*1000;
     const preview = this.root.querySelector<HTMLElement>('#preview')!;
-    this.root.querySelector('#open')!.setAttribute('hidden','');
     preview.hidden = false;
     preview.classList.toggle('small', label === 'Motion');
     preview.querySelector('strong')!.textContent = `${label} · ${camera.name} · Snapshot`;
@@ -212,7 +220,6 @@ class WallCameras extends HTMLElement {
     if (preview.hidden) return;
     preview.hidden = true;
     preview.querySelector('span')!.replaceChildren();
-    this.root.querySelector('#open')!.removeAttribute('hidden');
     this.root.querySelector('dialog')!.close();
     clearTimeout(this.timer);
   }

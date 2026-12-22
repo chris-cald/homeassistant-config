@@ -74,7 +74,10 @@ async function panel(t, path='/wall-panel/home', installed=false) {
   assert.equal(await page.locator('wall-cameras').count(),1);
   await page.addScriptTag({url:'http://ha.test/wall-cameras.js',type:'module'});
   await page.evaluate(async () => { await customElements.whenDefined('wall-cameras'); update(); });
-  return {page, requests, open:page.getByRole('button',{name:'View camera snapshots'}),
+  assert.equal(await page.locator('wall-cameras #open').count(),0);
+  const open = () => page.evaluate(() => window.dispatchEvent(new CustomEvent('ll-custom',
+    {detail:{action:'fire-dom-event',wall_cameras:true}})));
+  return {page, requests, open,
     edit:page.getByRole('button',{name:'Edit Canvas Studio'}), cameras:page.locator('wall-cameras')};
 }
 
@@ -108,9 +111,8 @@ test('Blue Iris motion and Scrypted rings show the matching Blue Iris camera', a
 test('camera overview expands any snapshot and returns without fetching again', async t => {
   const {page,requests,open,edit,cameras} = await panel(t);
   await page.setViewportSize({width:1280,height:800});
-  await open.waitFor();
   assert.deepEqual(requests, []);
-  await open.tap();
+  await open();
   const viewer = cameras.getByRole('dialog');
   const names = ['Front door','Kitchen door','Driveway'];
   const chip = name => viewer.getByRole('button',{name,exact:true});
@@ -138,16 +140,16 @@ test('camera overview expands any snapshot and returns without fetching again', 
   assert.deepEqual(requests.slice().sort(),['driveway','front_door','kitchen_door'].map(k=>'/api/camera_proxy/camera.example_'+k));
   await page.keyboard.press('Escape');
   await page.evaluate(() => update({'camera.example_kitchen_door':{state:'unavailable',attributes:{}}}));
-  await open.tap();
+  await open();
   await viewer.getByText('Snapshot unavailable').waitFor();
   await viewer.getByRole('img',{name:'Driveway'}).waitFor();
   await viewer.getByRole('img',{name:'Front door'}).waitFor();
   assert.equal(requests.length,5);
   await page.keyboard.press('Escape');
   await edit.tap();
-  assert.equal(await open.isVisible(),false);
+  await open();
+  assert.equal(await viewer.isVisible(),false);
   await page.getByRole('button',{name:'Done'}).tap();
-  await open.waitFor();
 });
 
 test('Scrypted ring needs a fresh edge; token churn, reconnect, stale or unrelated events do not count', async t => {
@@ -340,7 +342,7 @@ test('a delayed ring from a busy period cannot swallow a newer eligible detectio
 test('disconnect closes a manual viewer and drops its in-flight snapshot', async t => {
   const {page,open,cameras} = await panel(t);
   const pending = new Promise(resolve => page.route('**/api/camera_proxy/camera.example_front_door',resolve));
-  await open.tap();
+  await open();
   const route = await pending;
   await page.evaluate(() => update({},false));
   await route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="64" height="36"/>'});
@@ -351,7 +353,7 @@ test('disconnect closes a manual viewer and drops its in-flight snapshot', async
 
 test('a queued manual viewer close cannot dismiss a newer ring', async t => {
   const {page,open,cameras} = await panel(t);
-  await open.tap();
+  await open();
   await cameras.getByRole('button',{name:'Driveway',exact:true}).tap();
   await page.evaluate(() => ring());
   await cameras.getByRole('img',{name:'Driveway'}).waitFor();
@@ -405,16 +407,19 @@ test('ink survives a ring while editing; the next preview expires beneath an ove
 
 test('a cached Home card cannot carry a viewer into edit mode or another view', async t => {
   const {page,open,cameras} = await panel(t,'/wall-panel');
-  await open.tap();
+  await open();
   const navigate = path => page.evaluate(path => {
     history.pushState(null,'',path);
     window.dispatchEvent(new CustomEvent('location-changed'));
   },path);
   await navigate('/wall-panel/rooms');
   assert.equal(await cameras.getByRole('dialog').isVisible(),false);
-  assert.equal(await open.isVisible(),false);
+  await open();
+  assert.equal(await cameras.getByRole('dialog').isVisible(),false);
   await navigate('/wall-panel/home?edit=1');
-  assert.equal(await open.isVisible(),false);
+  await open();
+  assert.equal(await cameras.getByRole('dialog').isVisible(),false);
   await navigate('/wall-panel/home');
-  await open.waitFor();
+  await open();
+  await cameras.getByRole('dialog').waitFor();
 });
