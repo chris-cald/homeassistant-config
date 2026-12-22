@@ -171,6 +171,13 @@ test('Kitchen More Info remembers a local profile and never moves playback on se
   await p.evaluate(()=>showInfo('media_player.family_room'));assert.equal(await speaker.count(),0);
 });
 
+test('Family Room exposes one room player and a target selector, not the theater', () => {
+  const cards = views.find(v => v.path === 'room').sections.at(-1).cards;
+  assert.deepEqual(cards.map(c => c.entity).filter(Boolean), ['input_select.family_room_target', 'media_player.family_room_media']);
+  assert.equal(cards.at(-1).type, 'media-control');
+  assert.ok(!JSON.stringify(views).includes('"media_player.family_room"'));
+});
+
 test('room media and shared whiteboard', async t => {
   const rooms = views.filter(v => !v.subview);
   assert.equal(rooms.length, 9);
@@ -185,7 +192,7 @@ test('room media and shared whiteboard', async t => {
       continue;
     }
     assert.equal(media.type, 'tile');
-    assert.equal(media.entity, room.path === 'game-room' ? 'media_player.samsung_un65js8000' : 'media_player.family_room');
+    assert.equal(media.entity, room.path === 'game-room' ? 'media_player.samsung_un65js8000' : 'media_player.family_room_media');
     for (const prefix of ['', 'icon_']) {
       assert.equal(media[prefix+'tap_action'].action, 'none');
       assert.equal(media[prefix+'hold_action'].action, 'more-info');

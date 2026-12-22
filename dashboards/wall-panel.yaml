@@ -336,7 +336,7 @@ views:
               icon_hold_action: {action: more-info}
               grid_options: {columns: full}
             name: Music · Family Room
-            entity: media_player.family_room
+            entity: media_player.family_room_media
           - *whiteboard
 
   - <<: *room_view
@@ -476,8 +476,16 @@ views:
           - type: heading
             heading: Media
             heading_style: title
+          - type: tile
+            entity: input_select.family_room_target
+            name: Control
+            icon: mdi:speaker-multiple
+            hide_state: true
+            features_position: inline
+            features: [{type: select-options}]
+            grid_options: {columns: full}
           - type: media-control
-            entity: media_player.family_room
+            entity: media_player.family_room_media
 
   - title: Lights
     path: lights
