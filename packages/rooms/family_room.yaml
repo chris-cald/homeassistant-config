@@ -27,12 +27,18 @@ family_room_config:
             - light.family_room_sconces
   media_player:
   - platform: universal
+    unique_id: family_room_universal
     name: Family Room
     children:
-    - media_player.xboxone
     - media_player.family_room_apple_tv
     - media_player.family_room_lg_tv
     - media_player.family_room_receiver
+    # Follow the selected AVR input, not a different device still playing in the background.
+    active_child_template: >-
+      {% set avr = 'media_player.family_room_receiver' %}
+      {% set child = {'Apple TV': 'media_player.family_room_apple_tv',
+                      'TV Audio': 'media_player.family_room_lg_tv'}.get(state_attr(avr, 'source')) %}
+      {{ child if child and has_value(child) and states(avr) not in ['off', 'unknown', 'unavailable'] else avr }}
     commands:
       turn_on:
         service: script.media_player_family_room_turn_on_tv
@@ -47,6 +53,8 @@ family_room_config:
       volume_mute:
         service: media_player.volume_mute
         entity_id: media_player.family_room_receiver
+        data:
+          is_volume_muted: '{{ is_volume_muted }}'
       volume_set:
         service: media_player.volume_set
         data_template:
@@ -58,18 +66,6 @@ family_room_config:
           entity_id: media_player.family_room_receiver
           source: '{{ source }}'
     attributes:
-      state_template: >
-        {% if is_state('media_player.family_room_receiver', 'off') and is_state('media_player.family_room_lg_tv', 'off') %}
-        off
-        {% elif state_attr('media_player.family_room', 'source')=='Apple TV' %}
-        {{ states('media_player.family_room_apple_tv') }}
-        {% elif state_attr('media_player.family_room', 'source')=='Xbox' %}
-        {{ states('media_player.xboxone') }}
-        {% elif not is_state('media_player.family_room_lg_tv', 'off') %}
-        {{ states('media_player.family_room_lg_tv') }}
-        {% else %}
-        {{ states('media_player.family_room_receiver') }}
-        {% endif %} 
       is_volume_muted: media_player.family_room_receiver|is_volume_muted
       volume_level: media_player.family_room_receiver|volume_level
       source: media_player.family_room_receiver|source

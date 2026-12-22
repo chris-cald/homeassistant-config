@@ -10,26 +10,23 @@ const views = JSON.parse(execFileSync('ruby', ['-ryaml', '-rjson', '-e',
   'puts YAML.safe_load(File.read(ARGV[0]), aliases: true).to_json',
   'dashboards/wall-panel.yaml'])).views;
 const [home] = views;
-const find = type => home.cards.find(c => c.type === type);
-const area = name => home.cards.find(c => c.view_layout?.['grid-area'] === name);
+const find = type => home.sections.flatMap(s => s.cards).find(c => c.type === type);
+const legacyMusic = views.find(v => v.path === 'kitchen').sections.at(-1).cards.at(-2);
 
 test('Home keeps room navigation, controls and three-day family agenda', () => {
   assert.equal(home.path, 'home');
-  assert.equal(home.type, 'custom:grid-layout');
+  assert.equal(home.type, 'sections');
   assert.equal(find('custom:whiteboard-canvas-card').sync_channel, 'canvas_studio');
-  const [shortcut,music] = area('music').cards;
-  const tablet = 'media_player.kitchen_kitchen_panel_media_player_2';
-  assert.equal(shortcut.card.type, 'custom:wall-music');
-  assert.equal(shortcut.card.entity, tablet);
-  assert.deepEqual(shortcut.card.profiles, {Chris:'chris', Melanie:'melanie', Guest:'wall_guest'});
-  assert.equal(music.states.tablet.entity, tablet);
-  assert.equal(music.states.panel.entity, 'media_player.kitchen_kitchen_panel_media_player');
-  assert.equal(music.states.echo.entity, 'media_player.kitchen_kitchen_echo_show');
+  assert.equal(find('custom:whiteboard-canvas-card').enable_sync, true);
+  assert.deepEqual(home.sections[2].cards.map(c => c.type), ['entities','media-control']);
+  assert.deepEqual(find('entities').entities, ['input_select.kitchen_target']);
+  assert.equal(find('media-control').entity, 'media_player.kitchen_media');
   assert.equal(find('weather-forecast').forecast_slots, 24);
   assert.equal(find('weather-forecast').entity, 'weather.exterior_pirate_weather');
   assert.equal(find('custom:auto-entities'), undefined, 'person and car filters belong in the agenda only');
   assert.equal(find('markdown'), undefined);
-  const [room,lights,climate] = area('controls').cards;
+  const room = find('heading');
+  const [lights,climate] = room.badges;
   assert.equal(room.heading, 'Kitchen');
   assert.equal(room.tap_action.navigation_path, '/wall-panel/rooms');
   const choices = views.find(v => v.path === 'rooms').sections[0].cards[0].cards;
@@ -38,10 +35,8 @@ test('Home keeps room navigation, controls and three-day family agenda', () => {
   assert.notEqual(route('Family Room'), route('Kitchen'));
   for (const choice of choices) assert.ok(views.some(v => '/wall-panel/'+v.path === route(choice.name)));
   assert.equal(lights.entity, 'light.kitchen_group');
-  for (const prefix of ['', 'icon_']) {
-    assert.equal(lights[prefix+'tap_action'].action, 'more-info');
-    assert.equal(lights[prefix+'hold_action'].navigation_path, '/wall-panel/lights');
-  }
+  assert.equal(lights.tap_action.action, 'toggle');
+  assert.equal(lights.hold_action.action, 'more-info');
   assert.equal(climate.entity, 'climate.downstairs_2');
   const calendar = find('custom:calendar-card-pro');
   assert.equal(calendar.view, 'column');
@@ -88,7 +83,7 @@ test('music profiles isolate requests and never send a stream to the Echo', asyn
       return {response:{items:[{name:'Jazz',uri:'library://playlist/1',media_type:'playlist'}]}};
     }};
     document.body.append(card);
-  }, area('music').cards[0].card);
+  }, legacyMusic.cards[0].card);
   const tap = name => p.getByRole('button',{name,exact:true}).tap();
   await tap('Browse music as Chris');
   await p.waitForFunction(() => !!window.finish);
@@ -133,7 +128,8 @@ test('room media and shared whiteboard', async t => {
     const board = room.sections.at(-1).cards.at(-1);
     assert.equal(board.type, 'custom:wall-whiteboard');
     if (room.path === 'kitchen') {
-      assert.deepEqual(media.cards, area('music').cards);
+      assert.equal(media.cards[0].card.type, 'custom:wall-music');
+      assert.equal(media.cards[1].type, 'custom:state-switch');
       continue;
     }
     assert.equal(media.type, 'tile');
@@ -248,6 +244,50 @@ test('room media and shared whiteboard', async t => {
     });
     await toolbar.waitFor();
     assert.equal(await open.count(),0);
+    assert.deepEqual(errors,[]);
+
+    // Actual community card; only the authenticated HA transport is simulated.
+    await page.goto('http://ha.test/wall-panel/home');
+    await page.addScriptTag({path:process.env.CANVAS_JS});
+    await page.addScriptTag({path:dir+'/wall-canvas.js', type:'module'});
+    await page.evaluate(config => {
+      window.cache = {revision:0,operations:[],baseImage:null};
+      window.mountStudio = () => {
+        const card = document.createElement('whiteboard-canvas-card');
+        card.setConfig(config);
+        card.hass = {callWS:async msg => {
+          if (msg.domain !== 'shell_command' || msg.type !== 'call_service' || !msg.return_response) throw Error('Bad service');
+          if (msg.service === 'whiteboard_load_channel') return {response:{returncode:0,stdout:JSON.stringify(cache)}};
+          const data = msg.service_data;
+          if (msg.service !== 'whiteboard_save_channel' || data.channel !== 'canvas_studio') throw Error('Bad channel');
+          if (data.revision !== cache.revision) return {response:{returncode:2}};
+          const b64 = Array.from({length:6}, (_,i) => data['c'+i]).join('');
+          const bytes = Uint8Array.from(atob(b64), c=>c.charCodeAt(0));
+          cache = {...(b64 ? JSON.parse(new TextDecoder().decode(bytes)) : {operations:[]}),revision:cache.revision+1};
+          return {response:{returncode:0}};
+        }};
+        document.querySelector('main').replaceChildren(card);
+        window.studio = card;
+      };
+      mountStudio();
+    },canvasConfig);
+    await open.tap();
+    await page.mouse.move(400,400); await page.mouse.down(); await page.mouse.move(510,455,{steps:5}); await page.mouse.up();
+    await page.getByRole('button',{name:'Done'}).tap();
+    await page.waitForFunction(() => cache.revision === 1 && cache.operations.length === 1);
+    await page.evaluate(() => mountStudio());
+    await page.waitForFunction(() => studio.operations.length === 1);
+    await page.evaluate(async () => {
+      cache = {revision:2,operations:[],baseImage:null};
+      await studio.loadServerChannelCache();
+    });
+    assert.equal(await page.evaluate(() => studio.operations.length),0);
+    await page.evaluate(async () => {
+      cache.revision = 3;
+      await studio.saveChannelToServer(true);
+    });
+    await page.getByRole('alert').filter({hasText:/another screen/i}).waitFor();
+    assert.equal(await page.evaluate(() => cache.revision),3);
     assert.deepEqual(errors,[]);
   }
   await page.setContent('<main style="width:360px"></main>');

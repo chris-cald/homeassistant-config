@@ -62,7 +62,7 @@ async def test(folder, package, view):
         assert state and int(state.state) == days, state
         assert (date.today() + timedelta(days=days)).isoformat() in state.attributes
     from homeassistant.helpers.template import Template
-    shortcut, music = next(c for c in view['cards'] if c['view_layout']['grid-area'] == 'music')['cards']
+    shortcut, music = view['sections'][-1]['cards'][-2]['cards']
     source = Template(music['template'], hass)
     for panel, echo, expected in [('unavailable','idle','echo'), ('idle','playing','echo'),
                                   ('playing','playing','panel'), ('paused','playing','echo'),
@@ -111,4 +111,4 @@ async def test(folder, package, view):
 if __name__ == '__main__':
     package, dashboard = json.load(sys.stdin)
     with tempfile.TemporaryDirectory() as folder:
-        asyncio.run(test(folder, parse_yaml(package)['wall_day'], parse_yaml(dashboard)['views'][0]))
+        asyncio.run(test(folder, parse_yaml(package)['wall_day'], next(v for v in parse_yaml(dashboard)['views'] if v['path'] == 'kitchen')))

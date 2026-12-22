@@ -1,6 +1,19 @@
-// Canvas Studio 1.3 has no preview option. Keep HA's card, editor, sync and ink intact.
+// Canvas Studio 1.3 has no preview option or private persistence endpoint.
 type Studio = HTMLElement & {
-  _config: {sync_channel: string};
+  _config: {sync_channel: string; enable_sync: boolean};
+  _hass?: {callWS(message: object): Promise<{response: {returncode: number; stdout: string}}>};
+  operations: unknown[];
+  redoStack: unknown[];
+  _baseImageDataUrl: string | null;
+  _baseImageElement: HTMLImageElement | null;
+  redrawAllOperations(): void;
+  loadDrawingFromDataUrl(url: string, bounds: null, preserve: boolean): Promise<void>;
+  setupHassSync(): Promise<void>;
+  broadcastSyncEvent(): void;
+  handleRemoteEvent(): void;
+  loadServerChannelCache(): Promise<void>;
+  scheduleServerSave(): void;
+  saveChannelToServer(clear?: boolean): Promise<void>;
   render(): void;
   fitViewportToCenter(): string;
   notifyHistoryButtons(): void;
@@ -11,6 +24,93 @@ type Studio = HTMLElement & {
   panX: number;
   panY: number;
 };
+
+// Keep the native 12-second poll and visibility refresh. All users read the same
+// revision; don't mix unversioned peer broadcasts with private snapshots.
+function privateSync(studio: Studio, dialog: HTMLDialogElement, edit: HTMLButtonElement) {
+  const status = document.createElement('span');
+  status.setAttribute('role','alert');
+  status.style.cssText = 'position:absolute;bottom:6px;left:6px;z-index:5;background:var(--card-background-color,white);pointer-events:none';
+  dialog.append(status);
+  studio.setupHassSync = async () => {};
+  studio.handleRemoteEvent = studio.broadcastSyncEvent = () => {};
+  const action = async (name: string, data = {}) => {
+    const {response} = await studio._hass!.callWS({type:'call_service', domain:'shell_command',
+      service:`whiteboard_${name}_channel`, service_data:data, return_response:true});
+    return response;
+  };
+  let revision = -1, loading = false, dirty = false, saving = false, timer = 0;
+  edit.disabled = true;
+  studio.loadServerChannelCache = async () => {
+    if (!studio._hass || loading || saving || dirty || dialog.open) return;
+    loading = true;
+    try {
+      const result = await action('load');
+      if (result.returncode) throw Error();
+      const board = JSON.parse(result.stdout);
+      if (!Number.isSafeInteger(board.revision) || !Array.isArray(board.operations)) throw Error();
+      status.textContent = '';
+      if (board.revision <= revision || dirty || dialog.open || !studio.isConnected) return;
+      // Never erase an in-memory drawing when upgrading an already mounted card.
+      if (board.revision || !studio.operations.length && !studio._baseImageDataUrl) {
+        studio.operations = board.operations;
+        studio.redoStack = [];
+        studio._baseImageElement = studio._baseImageDataUrl = null;
+        if (board.baseImage) await studio.loadDrawingFromDataUrl(board.baseImage, null, true);
+        else studio.redrawAllOperations();
+        studio.notifyHistoryButtons();
+      }
+      revision = board.revision;
+      edit.disabled = false;
+    } catch {
+      status.textContent = 'Board offline • retrying';
+    } finally { loading = false; }
+  };
+  studio.scheduleServerSave = () => {
+    dirty = true;
+    clearTimeout(timer);
+    timer = window.setTimeout(() => studio.saveChannelToServer(), 1200);
+  };
+  studio.saveChannelToServer = async () => {
+    clearTimeout(timer);
+    timer = 0;
+    if (saving) { dirty = true; return; }
+    dirty = false;
+    saving = true;
+    status.textContent = 'Saving…';
+    try {
+      const bytes = new TextEncoder().encode(JSON.stringify({operations:studio.operations,baseImage:studio._baseImageDataUrl}));
+      // HA bounds a rendered command to 256 KiB, including the six arguments.
+      if (bytes.length > 192000) {
+        dirty = true;
+        status.textContent = 'Not synced • board too large. Archive with Save + New.';
+        return;
+      }
+      let binary = '';
+      for (const byte of bytes) binary += String.fromCharCode(byte);
+      const encoded = btoa(binary);
+      const chunks: Record<string,string> = {};
+      for (let i=0; i<6; i++) chunks[`c${i}`] = encoded.slice(i*60000,(i+1)*60000);
+      const result = await action('save', {channel:'canvas_studio', revision, ...chunks});
+      if (result.returncode === 2) {
+        dirty = true;
+        status.textContent = 'Another screen saved first. Archive your drawing before reloading.';
+        return;
+      }
+      if (result.returncode) throw Error();
+      revision++;
+      status.textContent = '';
+      if (dirty) studio.scheduleServerSave();
+    } catch {
+      dirty = true;
+      status.textContent = 'Not synced • edit again to retry';
+    } finally { saving = false; }
+  };
+  dialog.addEventListener('close', () => {
+    if (dirty && !saving && timer) void studio.saveChannelToServer();
+  });
+  if (studio._hass && studio.isConnected) void studio.loadServerChannelCache();
+}
 
 const homePanel = /^\/wall-panel(?:\/home)?\/?$/;
 function preview(studio: Studio) {
@@ -47,6 +147,7 @@ function preview(studio: Studio) {
   card.inert = true;
   dialog.append(card);
   root.append(template.content, document.createElement('wall-cameras'));
+  if (studio._config.enable_sync) privateSync(studio, dialog, edit);
   // Native fit clamps at 25%, which clips a tall drawing on a short panel.
   const nativeFit = studio.fitViewportToCenter.bind(studio);
   const {viewport} = studio;

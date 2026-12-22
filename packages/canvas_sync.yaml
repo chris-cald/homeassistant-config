@@ -1,0 +1,11 @@
+canvas_sync:
+  shell_command:
+    # Only HA can read the board. Never put drawings in /config/www.
+    whiteboard_load_channel: >-
+      if test -f /config/.wall-canvas.json; then cat /config/.wall-canvas.json;
+      else echo '{"revision":0,"operations":[],"baseImage":null}'; fi
+    whiteboard_save_channel: >-
+      python3 -I /config/wall_canvas.py
+      {{ channel | string | to_json }} {{ revision | default(0) | string | to_json }}
+      {{ c0 | string | to_json }} {{ c1 | string | to_json }} {{ c2 | string | to_json }}
+      {{ c3 | string | to_json }} {{ c4 | string | to_json }} {{ c5 | string | to_json }}

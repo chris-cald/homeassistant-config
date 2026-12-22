@@ -1,0 +1,57 @@
+room_media:
+  # The target is shared by the room. Only an explicit player command touches hardware.
+  input_select:
+    kitchen_target:
+      name: Kitchen controls
+      options: [Tablet, Echo Show]
+    family_room_target:
+      name: Family Room controls
+      options: [Home theater, Marantz music, Echo]
+    game_room_target:
+      name: Game Room controls
+      options: [Samsung TV, Apple TV, Echo]
+
+  media_player:
+    - platform: universal
+      name: Kitchen Media
+      unique_id: kitchen_room_media
+      children:
+        - media_player.kitchen_kitchen_panel_media_player_2
+        - media_player.kitchen_kitchen_panel_media_player
+        - media_player.kitchen_kitchen_echo_show
+      active_child_template: >-
+        {% set panel = 'media_player.kitchen_kitchen_panel_media_player' %}
+        {% set music = 'media_player.kitchen_kitchen_panel_media_player_2' %}
+        {% set active = ['playing', 'buffering'] %}
+        {% if is_state('input_select.kitchen_target', 'Echo Show') %}
+          media_player.kitchen_kitchen_echo_show
+        {% elif not has_value(panel) or not has_value(music)
+                or (states(panel) in active and states(music) not in active) %}
+          {{ panel }}
+        {% else %}
+          {{ music }}
+        {% endif %}
+
+    - platform: universal
+      name: Family Room Media
+      unique_id: family_room_media
+      children:
+        - media_player.family_room
+        - media_player.family_room_marantz_nr1606
+        - media_player.family_room_family_room_echo
+      active_child_template: >-
+        {{ {'Marantz music': 'media_player.family_room_marantz_nr1606',
+            'Echo': 'media_player.family_room_family_room_echo'}
+           .get(states('input_select.family_room_target'), 'media_player.family_room') }}
+
+    - platform: universal
+      name: Game Room Media
+      unique_id: game_room_media
+      children:
+        - media_player.samsung_un65js8000
+        - media_player.game_room_tv
+        - media_player.game_room_game_room_echo
+      active_child_template: >-
+        {{ {'Apple TV': 'media_player.game_room_tv',
+            'Echo': 'media_player.game_room_game_room_echo'}
+           .get(states('input_select.game_room_target'), 'media_player.samsung_un65js8000') }}

@@ -14,6 +14,9 @@
 !/dashboards/wall-cameras.ts
 !/dashboards/wall-cameras.test.cjs
 !/dashboards/test_wall_day.py
+!/dashboards/test_room_media.py
+!/dashboards/test_canvas_sync.py
+!/wall_canvas.py
 !/dashboards/wall-panel.test.cjs
 
 # Secrets stay on the host and in encrypted backups only.

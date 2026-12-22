@@ -9,179 +9,133 @@ views:
   - title: Home
     path: home
     icon: mdi:home
-    type: custom:grid-layout
-    background: 'color-mix(in srgb, var(--primary-background-color) 86%, #b69d78)'
-    layout:
-      margin: 8px
-      padding: 0px
-      grid-template-columns: minmax(0, 31fr) minmax(0, 44fr) minmax(0, 25fr)
-      grid-template-areas: |
-        "clock   agenda agenda"
-        "weather agenda agenda"
-        "music   canvas controls"
-      mediaquery:
-        '(max-width: 1050px)':
-          grid-template-columns: minmax(0, 1fr)
-          grid-template-areas: |
-            "clock"
-            "weather"
-            "agenda"
-            "music"
-            "canvas"
-            "controls"
-    cards:
-      - type: clock
-        view_layout: {grid-area: clock}
-        clock_size: medium
-        show_seconds: false
-        card_mod: &paper
-          style: |
-            ha-card {
-              --ha-card-border-radius: 22px;
-              --ha-card-border-width: 0px;
-              --ha-card-background: color-mix(in srgb, var(--card-background-color) 94%, #e8c998);
-              --primary-color: #487e72;
-              --ha-tile-info-primary-font-size: 19px;
-              --ha-tile-info-secondary-font-size: 16px;
-            }
-      - type: weather-forecast
-        view_layout: {grid-area: weather}
-        entity: weather.exterior_pirate_weather
-        show_current: true
-        show_forecast: true
-        forecast_type: hourly
-        forecast_slots: 24
-        secondary_info_attribute: wind_speed
-        name: ''
-        tap_action: {action: more-info}
-        card_mod: *paper
-      - type: custom:calendar-card-pro
-        view_layout: {grid-area: agenda}
-        config_version: 6
-        view: column
-        days_to_show: 3
-        entities:
-          - entity: calendar.family
-            accent_color: '#488074'
-        todo_lists:
-          - entity: todo.reminders
-            label: Reminders
-            link_calendar: calendar.family
-        todos: {view_in: full_size}
-        weather_entity: weather.exterior_pirate_weather
-        show_past_events: true
-        show_empty_days: true
-        column:
-          card_height: 58dvh
-          day_font_size: 28px
-          weekday_font_size: 16px
-          event_font_size: 17px
-          time_font_size: 15px
-          location_font_size: 14px
-          event_gap: 6px
-          event_spacing: 6px
-          event_background_opacity: 12
-          vertical_line_width: 3px
-        tap_action: {action: overlay}
-        hold_action: {action: add-event}
-        toolbar: {refresh: false}
-        overlay:
-          view: month
-          toolbar:
-            view_switcher_layouts: [list, column, grid, month, todos]
-            legend: chips
-        card_mod: *paper
-      - <<: &kitchen_music
-          type: vertical-stack
-          cards:
-            - type: conditional
-              conditions:
-                - condition: state
-                  entity: &panel media_player.kitchen_kitchen_panel_media_player
-                  state_not: [unknown, unavailable]
-                - condition: state
-                  entity: &tablet media_player.kitchen_kitchen_panel_media_player_2
-                  state_not: [unknown, unavailable]
-              card:
-                type: custom:wall-music
-                entity: *tablet
-                profiles: {Chris: chris, Melanie: melanie, Guest: wall_guest}
-            - type: custom:state-switch
-              entity: template
-              default: echo
-              template: >-
-                {% set panel = states('media_player.kitchen_kitchen_panel_media_player') %}
-                {% set tablet = states('media_player.kitchen_kitchen_panel_media_player_2') %}
-                {% set echo = states('media_player.kitchen_kitchen_echo_show') %}
-                {% set missing = ['unknown', 'unavailable'] %}
-                {% set active = ['playing', 'buffering'] %}
-                {% if panel not in missing and tablet in active %}tablet
-                {% elif panel in active %}panel
-                {% elif echo in active %}echo
-                {% elif panel not in missing and tablet == 'paused' %}tablet
-                {% elif panel == 'paused' or (echo in missing and panel not in missing) %}panel
-                {% elif echo not in missing %}echo
-                {% else %}offline{% endif %}
-              states:
-                tablet:
-                  type: media-control
-                  entity: *tablet
-                  name: Tablet Speaker
-                  card_mod: *paper
-                panel:
-                  type: media-control
-                  entity: *panel
-                  name: Kitchen panel
-                  card_mod: *paper
-                echo:
-                  type: media-control
-                  entity: media_player.kitchen_kitchen_echo_show
-                  name: Echo Show
-                  card_mod: *paper
-                offline:
-                  type: markdown
-                  content: Kitchen audio offline
-                  card_mod: *paper
-        view_layout: {grid-area: music}
-      - type: custom:whiteboard-canvas-card
-        view_layout: {grid-area: canvas}
-        card_mod: *paper
-        title: Canvas Studio
-        enable_printing: false
-        canvas_bg: blank
-        confirm_discard: true
-        max_history_items: 30
-        sync_channel: canvas_studio
-        enable_sync: true
-        theme_mode: auto
-        hide_header: true
-        full_height: false
-        smart_contrast: true
-      - type: vertical-stack
-        view_layout: {grid-area: controls}
+    type: sections
+    max_columns: 3
+    dense_section_placement: true
+    visible: false
+    badges: []
+    header: {layout: responsive, badges_position: top, badges_wrap: wrap}
+    sections:
+      - type: grid
         cards:
           - type: heading
             heading: Kitchen
             heading_style: title
             icon: mdi:countertop-outline
             tap_action: &rooms {action: navigate, navigation_path: /wall-panel/rooms}
-            card_mod: &heading_target
+            badges:
+              - type: entity
+                entity: light.kitchen_group
+                show_state: true
+                show_icon: true
+                tap_action: {action: toggle}
+                hold_action: {action: more-info}
+              - type: entity
+                entity: climate.downstairs_2
+                name: {type: device}
+                show_state: true
+                show_icon: true
+                state_content: current_temperature
+                tap_action: {action: more-info}
+              - type: entity
+                entity: binary_sensor.argyle_all_cameras_cycle_motion
+                show_state: true
+                show_icon: true
+                icon: mdi:video
+                color: orange
+          - type: clock
+            clock_size: medium
+            show_seconds: false
+            grid_options: {columns: full}
+            card_mod: &paper
               style: |
-                .content[role="button"] { min-height: 44px; flex: 1; }
-          - type: tile
-            entity: light.kitchen_group
-            name: Lights
-            icon: mdi:lightbulb-group-outline
-            tap_action: &details {action: more-info}
-            icon_tap_action: *details
-            hold_action: &all_lights {action: navigate, navigation_path: /wall-panel/lights}
-            icon_hold_action: *all_lights
+                ha-card {
+                  --ha-card-border-radius: 22px;
+                  --ha-card-border-width: 0px;
+                  --ha-card-background: color-mix(in srgb, var(--card-background-color) 94%, #e8c998);
+                  --primary-color: #487e72;
+                  --ha-tile-info-primary-font-size: 19px;
+                  --ha-tile-info-secondary-font-size: 16px;
+                }
+          - type: weather-forecast
+            entity: weather.exterior_pirate_weather
+            show_current: true
+            show_forecast: true
+            forecast_type: hourly
+            forecast_slots: 24
+            secondary_info_attribute: wind_speed
+            name: ''
+            tap_action: {action: more-info}
             card_mod: *paper
-          - type: tile
-            entity: climate.downstairs_2
-            name: Downstairs
-            features:
-              - type: target-temperature
+      - type: grid
+        column_span: 2
+        cards:
+          - type: custom:calendar-card-pro
+            view_layout: {grid-area: agenda}
+            config_version: 6
+            view: column
+            days_to_show: 3
+            entities:
+              - entity: calendar.family
+                accent_color: '#488074'
+            todo_lists:
+              - entity: todo.reminders
+                label: Reminders
+                link_calendar: calendar.family
+            todos: {view_in: full_size}
+            weather_entity: weather.exterior_pirate_weather
+            show_past_events: true
+            show_empty_days: true
+            column:
+              card_height: 58dvh
+              day_font_size: 28px
+              weekday_font_size: 16px
+              event_font_size: 17px
+              time_font_size: 15px
+              location_font_size: 14px
+              event_gap: 6px
+              event_spacing: 6px
+              event_background_opacity: 12
+              vertical_line_width: 3px
+            tap_action: {action: overlay}
+            hold_action: {action: add-event}
+            toolbar: {refresh: false}
+            overlay:
+              view: month
+              toolbar:
+                view_switcher_layouts: [list, column, grid, month, todos]
+                legend: chips
+            card_mod: *paper
+      - type: grid
+        cards:
+          - type: entities
+            entities: [input_select.kitchen_target]
+            card_mod: *paper
+          - type: media-control
+            entity: media_player.kitchen_media
+            card_mod: *paper
+      - type: grid
+        column_span: 2
+        cards:
+          - type: custom:whiteboard-canvas-card
+            title: Canvas Studio
+            enable_printing: false
+            printer_ip: ''
+            printer_port: 631
+            print_mode: ipp
+            ha_print_service: notify.printer
+            gateway_url: ''
+            canvas_bg: blank
+            confirm_discard: true
+            height: 560
+            max_history_items: 30
+            sync_channel: canvas_studio
+            enable_sync: true
+            theme_mode: auto
+            hide_header: true
+            full_height: true
+            smart_contrast: true
+            grid_options: {columns: full, rows: 5}
             card_mod: *paper
 
   - title: Choose a room
@@ -318,7 +272,41 @@ views:
                   service: script.turn_on
                   target:
                     entity_id: script.1594508840105
-          - *kitchen_music
+          - type: vertical-stack
+            cards:
+              - type: conditional
+                conditions:
+                  - condition: state
+                    entity: &panel media_player.kitchen_kitchen_panel_media_player
+                    state_not: [unknown, unavailable]
+                  - condition: state
+                    entity: &tablet media_player.kitchen_kitchen_panel_media_player_2
+                    state_not: [unknown, unavailable]
+                card:
+                  type: custom:wall-music
+                  entity: *tablet
+                  profiles: {Chris: chris, Melanie: melanie, Guest: wall_guest}
+              - type: custom:state-switch
+                entity: template
+                default: echo
+                template: >-
+                  {% set panel = states('media_player.kitchen_kitchen_panel_media_player') %}
+                  {% set tablet = states('media_player.kitchen_kitchen_panel_media_player_2') %}
+                  {% set echo = states('media_player.kitchen_kitchen_echo_show') %}
+                  {% set missing = ['unknown', 'unavailable'] %}
+                  {% set active = ['playing', 'buffering'] %}
+                  {% if panel not in missing and tablet in active %}tablet
+                  {% elif panel in active %}panel
+                  {% elif echo in active %}echo
+                  {% elif panel not in missing and tablet == 'paused' %}tablet
+                  {% elif panel == 'paused' or (echo in missing and panel not in missing) %}panel
+                  {% elif echo not in missing %}echo
+                  {% else %}offline{% endif %}
+                states:
+                  tablet: {type: media-control, entity: *tablet, name: Tablet Speaker, card_mod: *paper}
+                  panel: {type: media-control, entity: *panel, name: Kitchen panel, card_mod: *paper}
+                  echo: {type: media-control, entity: media_player.kitchen_kitchen_echo_show, name: Echo Show, card_mod: *paper}
+                  offline: {type: markdown, content: Kitchen audio offline, card_mod: *paper}
           - &whiteboard
             type: custom:wall-whiteboard
             grid_options: {columns: full, rows: auto}
@@ -475,7 +463,9 @@ views:
             heading_style: title
             icon: mdi:sofa
             tap_action: *rooms
-            card_mod: *heading_target
+            card_mod:
+              style: |
+                .content[role="button"] { min-height: 44px; flex: 1; }
           - type: light
             entity: light.family_room_group
             name: Family Room Lights
