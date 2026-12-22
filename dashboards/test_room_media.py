@@ -59,6 +59,7 @@ async def test(folder):
         assert await setup.async_setup_component(hass, domain, config), domain
     log = []
     tablet = Player('kitchen_kitchen_panel_media_player_2', log)
+    tablet._attr_supported_features |= F.BROWSE_MEDIA
     panel = Player('kitchen_kitchen_panel_media_player', log)
     echo = Player('kitchen_kitchen_echo_show', log)
     receiver = Player('family_room_receiver', log, ['Xbox', 'Apple TV', 'TV Audio'])
@@ -98,6 +99,8 @@ async def test(folder):
             assert await hass.config_entries.async_reload(entry.entry_id)
             await hass.async_block_till_done()
         assert hass.states.get(kitchen).attributes['active_child'] == tablet.entity_id
+        assert hass.states.get(kitchen).attributes['supported_features'] & F.BROWSE_MEDIA
+        assert next(e for e in entries if e.unique_id == 'kitchen_room_media').data['browse_media_entity'] == tablet.entity_id
         assert hass.states.get('media_player.game_room_media').attributes['active_child'] == samsung.entity_id
         assert hass.states.get('media_player.family_room_media').attributes['active_child'] == 'media_player.family_room'
         assert hass.states.get('media_player.family_room').attributes['active_child'] == receiver.entity_id

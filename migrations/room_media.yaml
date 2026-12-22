@@ -4,6 +4,7 @@ room_media_import:
     - platform: custom_universal_media_player
       name: Kitchen Media
       unique_id: kitchen_room_media
+      browse_media_entity: media_player.kitchen_kitchen_panel_media_player_2
       children:
         - media_player.kitchen_kitchen_panel_media_player_2
         - media_player.kitchen_kitchen_panel_media_player
