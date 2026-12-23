@@ -12,7 +12,7 @@ views:
     path: home
     icon: mdi:home
     type: sections
-    max_columns: 3
+    max_columns: 2
     dense_section_placement: true
     badges: []
     header: {layout: responsive, badges_position: top, badges_wrap: wrap}
@@ -83,7 +83,6 @@ views:
             grid_options: {columns: full, rows: auto}
             card_mod: *paper
       - type: grid
-        column_span: 2
         cards:
           - type: custom:calendar-card-pro
             view_layout: {grid-area: agenda}
@@ -97,7 +96,7 @@ views:
               - entity: todo.reminders
                 label: Reminders
                 link_calendar: calendar.family
-            todos: {view_in: full_size}
+            todos: {view_in: card}
             weather_entity: weather.exterior_pirate_weather
             show_past_events: true
             show_empty_days: true
@@ -123,15 +122,27 @@ views:
               vertical_line_width: 3px
             tap_action: {action: overlay}
             hold_action: {action: add-event}
-            toolbar: {refresh: false}
+            toolbar:
+              show: true
+              view_switcher: true
+              view_switcher_layouts: [column, todos]
+              navigation: false
+              search: false
+              refresh: false
+              todos: false
+              add_event: false
+              legend: false
             overlay:
               view: month
               toolbar:
+                search: true
+                todos: true
+                add_event: true
                 view_switcher_layouts: [list, column, grid, month, todos]
                 legend: chips
             card_mod: *paper
       - type: grid
-        column_span: 3
+        column_span: 2
         cards:
           - type: custom:whiteboard-canvas-card
             title: Canvas Studio

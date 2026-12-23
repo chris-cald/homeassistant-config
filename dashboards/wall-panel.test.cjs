@@ -17,6 +17,8 @@ test('Home keeps one agenda, board and weather layout for every room', () => {
   assert.equal(home.type, 'sections');
   assert.deepEqual(kiosk_mode.user_settings,[{users:['Argyle'],hide_dialog_header_history:true}]);
   assert.equal(find('custom:whiteboard-canvas-card').grid_options.rows,'auto');
+  assert.deepEqual(home.sections.slice(0,2).map(s=>s.column_span ?? 1),[1,1],
+    'HA should place both cards in two columns even before the wall module loads');
   assert.deepEqual(views.filter(v=>!v.subview).map(v=>v.path),['home']);
   assert.equal(find('custom:whiteboard-canvas-card').sync_channel, 'canvas_studio');
   assert.equal(find('custom:whiteboard-canvas-card').enable_sync, true);

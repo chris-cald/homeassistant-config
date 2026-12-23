@@ -50,7 +50,8 @@ require('node:test')('Family agenda filters individual shared events, not calend
     const connection = {
       async subscribeMessage(push,{type,entity_id}) {
         if (type === 'todo/item/subscribe' && entity_id === 'todo.reminders') {
-          window.remind = summary => push({items:[{uid:'task',summary,status:'needs_action',due:'2026-04-21'}]});
+          window.remind = summary => push({items:[{uid:'task',summary,status:'needs_action',due:'2026-04-21'},
+            {uid:'later',summary:'Undated errand',status:'needs_action'}]});
           remind('Pack lunch');
         } else if (type === 'calendar/event/subscribe') {
           push({events:data[entity_id].map(e => ({...e,start:e.start.dateTime,end:e.end.dateTime}))});
@@ -205,6 +206,23 @@ require('node:test')('Family agenda filters individual shared events, not calend
   await page.clock.fastForward(60000);
   await page.locator('#calendar-card-day-2026-04-22 .wall-pickup').waitFor({state:'attached'});
   assert.deepEqual(await pickups(agenda),[['2026-04-22','Recycling pickup']]);
+  if (process.env.TODOS_JS) {
+    const home=JSON.parse(execFileSync('ruby',['-ryaml','-rjson','-e',
+      'puts YAML.safe_load(File.read("dashboards/wall-panel.yaml"), aliases:true)["views"].first.to_json']));
+    const agendaConfig=home.sections[1].cards[0];
+    await page.locator('main').evaluate(e=>e.style.width='335px');
+    await page.evaluate(({todos,toolbar,column})=>mount(['calendar.family'],{title:undefined,todos,toolbar,column}),agendaConfig);
+    await page.getByRole('button',{name:/Pack (lunch|snacks)/}).first().waitFor();
+    const undated=page.getByText('Undated errand',{exact:true}).first();
+    assert.equal(await undated.isVisible(),false);
+    const allTasks=page.getByRole('button',{name:/^To.dos$/i});
+    await allTasks.tap();
+    await undated.waitFor();
+    await bar.waitFor({state:'hidden'});
+    await page.getByRole('button',{name:'Columns'}).tap();
+    await bar.waitFor();
+    await page.locator('main').evaluate(e=>e.style.width='810px');
+  }
   await page.evaluate(() => mount(['calendar.miles']));
   await rows.getByText('Recital',{exact:true}).waitFor();
   assert.equal(await bar.count(),0);
