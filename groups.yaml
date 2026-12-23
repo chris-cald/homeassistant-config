@@ -10,7 +10,7 @@ Second Floor:
   - climate.master_suite
   - group.second_floor_temperature
   - group.second_floor_occupancy
-  - light.second_floor_lights
+  - light.second_floor
 
 Third Floor:
   entities:

@@ -1,68 +1,36 @@
 - id: '1609269789986'
   name: Family Room Lights Evening
   entities:
-    light.family_room:
-      brightness: 106
-      entity_id:
-      - light.family_room_chandelier
-      friendly_name: Family Room
-      icon: mdi:lightbulb-group
-      supported_features: 33
+    light.family_room_chandelier:
       state: 'on'
+      brightness: 106
   icon: mdi:lightbulb
 - id: '1609290543813'
   name: Family Room Lights Off
   entities:
-    light.family_room:
-      entity_id:
-      - light.family_room_chandelier
-      friendly_name: Family Room
-      icon: mdi:lightbulb-group
-      supported_features: 33
-      state: 'off'
+    light.family_room_chandelier: 'off'
   icon: mdi:lightbulb
 - id: '1609376550423'
   name: Kitchen Lights Evening
   entities:
-    light.kitchen:
-      brightness: 255
-      entity_id:
-      - light.kitchen_chandelier
-      - light.kitchen_recessed
-      friendly_name: Kitchen
-      icon: mdi:lightbulb-group
-      supported_features: 41
+    light.kitchen_chandelier:
       state: 'on'
+      brightness: 255
+    light.kitchen_recessed:
+      state: 'on'
+      brightness: 255
 - id: '1609376592266'
   name: Kitchen Lights Off
   entities:
-    light.kitchen:
-      entity_id:
-      - light.kitchen_chandelier
-      - light.kitchen_recessed
-      friendly_name: Kitchen
-      icon: mdi:lightbulb-group
-      supported_features: 41
-      state: 'off'
+    light.kitchen_chandelier: 'off'
+    light.kitchen_recessed: 'off'
 - id: '1609817006530'
   name: Second Floor Lights On
   entities:
     light.second_floor_landing_sconce:
-      brightness: 255
-      friendly_name: Second Floor Landing Sconce
-      icon: mdi:wall-sconce
-      supported_features: 41
       state: 'on'
+      brightness: 255
 - id: '1609817094102'
   name: Second Floor Lights Off
   entities:
-    light.second_floor:
-      entity_id:
-      - light.boys_bedroom_chandelier
-      - light.miles_bedroom_chandelier
-      - light.sydney_bedroom_chandelier
-      - light.second_floor_landing_sconce
-      friendly_name: Second Floor
-      icon: mdi:lightbulb-group
-      supported_features: 41
-      state: 'off'
+    light.second_floor: 'off'

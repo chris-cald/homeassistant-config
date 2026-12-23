@@ -1,28 +1,3 @@
-- platform: template
-  sensors:
-    test_binary_sensor_1:
-      unique_id: test_binary_sensor_1
-      device_class: motion
-      friendly_name: "Test Binary Sensor"
-      value_template: "{{ states('input_boolean.test_bool_input') }}"
-    sprinklers:
-      value_template: >
-       {% set sensors = [
-          states.switch.back_oak_3,
-          states.switch.behind_garage_4,
-          states.switch.front_left_yard_8,
-          states.switch.front_right_yard_9,
-          states.switch.garage_side_yard_3,
-          states.switch.greenway_wall,
-          states.switch.left_side_yard_3,
-          states.switch.left_triangle_yard_5,
-          states.switch.northway_greenway_wall_7,
-          states.switch.northway_wall_4,
-          states.switch.patio_yard_3,
-          states.switch.playset_area_5,
-          states.switch.right_side_yard_9] %}
-          {{ sensors | selectattr('state','eq','on') | list | count > 0 }}
-
 - platform: bayesian
   name: In Bed
   prior: .33 # 33% chance that we are in bed (8 hrs out of 24hrs)

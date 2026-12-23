@@ -1,27 +1,5 @@
-binary_sensor.boys_bedroom_occupancy:
-  friendly_name: Boys' Bedroom
-binary_sensor.kids_room_occupancy:
-  friendly_name: Kids' Room
-binary_sensor.downstairs_occupancy:
-  friendly_name: Downstairs
-binary_sensor.master_suite_occupancy:
-  friendly_name: Master Suite
-binary_sensor.miles_s_room_occupancy:
-  friendly_name: Miles's Room
-binary_sensor.sydney_s_room_occupancy:
-  friendly_name: Sydney's Room
-binary_sensor.upstairs_occupancy:
-  friendly_name: Upstairs Hall
-binary_sensor.third_floor_bathroom_occupancy:
-  friendly_name: Third Floor Bathroom
+# These state-attribute overrides have no entity settings equivalent.
 person.chris:
-  entity_picture: /local/chris.png
   gps_accuracy: 35
-device_tracker.lemur:
-  hidden: true
-device_tracker.melanies_iphone: {}
 person.melanie:
-  entity_picture: /local/melanie.png
   gps_accuracy: 35
-weather.dark_sky:
-  friendly_name: Home

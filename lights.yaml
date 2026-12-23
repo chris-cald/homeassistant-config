@@ -19,20 +19,6 @@
   - light.second_floor_landing_chandelier
   - light.master_bedroom_fan
   - light.master_bedroom_table_lamp
-- platform: template
-  lights:
-    second_floor_lights:
-      friendly_name: "Second Floor Lights"
-      level_template: "{{ state_attr('light.second_floor', 'level') }}"
-      value_template: "{{ is_state('light.second_floor', 'on') }}"
-      turn_on:
-        service: script.second_floor_lights_on
-      turn_off:
-        service: script.second_floor_lights_off
-      set_level:
-        service: script.second_floor_lights_level
-        data:
-          brightness: "{{ brightness }}"
 - platform: group
   name: Third Floor
   entities:

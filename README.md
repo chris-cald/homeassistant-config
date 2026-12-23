@@ -21,6 +21,24 @@ Git contains declarative YAML, room packages, blueprints, and vendored themes. I
 4. Use the narrowest supported reload for the changed integration. A Home Assistant restart needs explicit maintenance approval.
 5. Verify `http://127.0.0.1:8123/` and the changed entity or automation; restore the saved file if behavior differs.
 
+## Helpers, entity settings and scenes
+
+The UI owns `light.family_room_group` (Light Group: chandelier and sconces, any on, members visible) and `binary_sensor.sprinklers` (Template Binary Sensor: any of the 13 Rachio zone switches on). Keep the sprinkler helper read-only; a Switch Group could turn on all zones. The binary sensor state template is:
+
+```jinja
+{{ expand([
+  'switch.back_oak_3', 'switch.behind_garage_4', 'switch.front_left_yard_8',
+  'switch.front_right_yard_9', 'switch.garage_side_yard_3', 'switch.greenway_wall',
+  'switch.left_side_yard_3', 'switch.left_triangle_yard_5', 'switch.northway_greenway_wall_7',
+  'switch.northway_wall_4', 'switch.patio_yard_3', 'switch.playset_area_5',
+  'switch.right_side_yard_9'
+]) | selectattr('state', 'eq', 'on') | list | count > 0 }}
+```
+
+Use `light.second_floor` instead of the retired template light, and enable the Sun integration's `sensor.sun_solar_elevation` instead of recreating `sensor.solar_angle`. Use the live weather integration for outdoor temperature and `sensor.energy_usage` for power in watts; the old templates used an absent weather entity and an unexplained divisor, respectively. The unused test binary sensor depended on a missing input boolean. Keep `sensor.period_of_the_day` in `templates.yaml` for its dynamic icon, and the wall templates in their packages for their triggers and attributes.
+
+Manage occupancy names and tracker visibility in entity settings, and photos under People. `customize.yaml` retains only the two GPS accuracy overrides. Edit scenes through the scene editor: the IDs in `scenes.yaml` are stable, and the Family Room and Kitchen scenes target the lights captured in the old scenes rather than the vanished groups.
+
 ## Wall panel
 
 Edit **Wall Panel** (`/wall-panel/home`) in Home Assistant as an admin. The live UI is authoritative. `dashboards/wall-panel.yaml` is a reviewed layout snapshot, not auto-synced. Before changes compare its expanded YAML with the `lovelace/config` WebSocket result for `url_path: wall-panel`. Never overwrite newer edits. For a fresh install, create a dashboard with URL `wall-panel` and import the expanded layout in the raw configuration editor.
