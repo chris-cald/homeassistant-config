@@ -11,37 +11,19 @@ const views = JSON.parse(execFileSync('ruby', ['-ryaml', '-rjson', '-e',
   'dashboards/wall-panel.yaml'])).views;
 const [home] = views;
 const find = type => home.sections.flatMap(s => s.cards).find(c => c.type === type);
-const legacyMusic = views.find(v => v.path === 'kitchen').sections.at(-1).cards.at(-2);
 
-test('Home keeps room navigation, controls and three-day family agenda', () => {
+test('Home keeps one agenda, board and weather layout for every room', () => {
   assert.equal(home.path, 'home');
   assert.equal(home.type, 'sections');
+  assert.deepEqual(views.filter(v=>!v.subview).map(v=>v.path),['home']);
   assert.equal(find('custom:whiteboard-canvas-card').sync_channel, 'canvas_studio');
   assert.equal(find('custom:whiteboard-canvas-card').enable_sync, true);
-  assert.deepEqual(home.sections[2].cards.map(c => c.type), ['media-control']);
-  assert.equal(find('media-control').entity, 'media_player.kitchen_media');
   assert.equal(find('weather-forecast').forecast_slots, 24);
   assert.equal(find('weather-forecast').entity, 'weather.exterior_pirate_weather');
   assert.equal(find('custom:auto-entities'), undefined, 'person and car filters belong in the agenda only');
   assert.equal(find('markdown'), undefined);
-  const room = find('heading');
-  const [lights,climate,cameras] = room.badges;
-  assert.equal(cameras.entity,'binary_sensor.argyle_all_cameras_cycle_motion');
-  assert.deepEqual(cameras.tap_action,{action:'fire-dom-event',wall_cameras:true});
-  assert.equal(room.heading, 'Kitchen');
-  assert.equal(room.tap_action.navigation_path, '/wall-panel/rooms');
-  const choices = views.find(v => v.path === 'rooms').sections[0].cards[0].cards;
-  const route = name => choices.find(c => c.name === name).tap_action.navigation_path;
-  assert.equal(route('Kitchen'), '/wall-panel/home');
-  assert.notEqual(route('Family Room'), route('Kitchen'));
-  for (const choice of choices) assert.ok(views.some(v => '/wall-panel/'+v.path === route(choice.name)));
-  assert.equal(lights.entity, 'light.kitchen_group');
-  assert.equal(lights.tap_action.action, 'toggle');
-  assert.equal(lights.hold_action.action, 'more-info');
-  assert.equal(climate.entity, 'climate.downstairs_2');
   const calendar = find('custom:calendar-card-pro');
   assert.equal(calendar.view, 'column');
-  // Calendar Card Pro switches to list on narrow screens.
   for (const mode of ['column', 'list']) {
     const agenda = {...calendar, ...calendar[mode]};
     assert.equal(agenda.days_to_show, 3);
@@ -56,154 +38,77 @@ test('Home keeps room navigation, controls and three-day family agenda', () => {
   assert.equal(calendar.hold_action.action, 'add-event');
 });
 
-test('music profiles isolate requests and never send a stream to the Echo', async t => {
-  const dir = mkdtempSync(tmpdir()+'/wall-music-');
-  t.after(() => rmSync(dir,{recursive:true,force:true}));
-  execFileSync('tsc', ['--strict','--target','ES2022','--outDir',dir,'dashboards/wall-music.ts'], {stdio:'inherit'});
-  const browser = await chromium.launch();
-  t.after(() => browser.close());
-  const p = await browser.newPage({viewport:{width:360,height:680},hasTouch:true});
-  p.setDefaultTimeout(3000);
-  await p.addScriptTag({path:dir+'/wall-music.js'});
-  await p.evaluate(config => {
-    const card = document.createElement('wall-music');
-    card.setConfig(config);
-    window.calls = [];
-    card.hass = {callWS: async req => {
-      if (req.type==='config/entity_registry/get' && req.entity_id===config.entity)
-        return {config_entry_id:'ma',platform:'music_assistant'};
-      calls.push(req);
-      const {username} = req.service_data;
-      if (username==='wall_guest' && !window.guestReady) throw {code:'service_validation_error'};
-      if (username==='chris') return new Promise(resolve => window.finish = () => resolve({response:{items:[{name:'Private',uri:'library://playlist/7'}]}}));
-      if (req.service==='play_media') {
-        if (!window.free) throw {message:'Stream limit reached'};
-        return;
-      }
-      if (req.service==='search') return {response:{tracks:[{name:'Morning',uri:'library://track/8',media_type:'track'}]}};
-      return {response:{items:[{name:'Jazz',uri:'library://playlist/1',media_type:'playlist'}]}};
-    }};
-    document.body.append(card);
-  }, legacyMusic.cards[0].card);
-  const tap = name => p.getByRole('button',{name,exact:true}).tap();
-  await tap('Browse music as Chris');
-  await p.waitForFunction(() => !!window.finish);
-  await tap('Done');
-  await tap('Browse music as Guest');
-  await p.getByText(/Guest.*not set up/i).waitFor();
-  await p.evaluate(() => finish());
-  assert.equal(await p.getByText('Private').count(),0);
-  await tap('Done');
-  await tap('Browse music as Melanie');
-  await p.getByText('Jazz',{exact:true}).waitFor();
-  await p.getByRole('searchbox').fill('Morning');
-  await p.getByRole('searchbox').press('Enter');
-  await p.getByText('Morning',{exact:true}).tap();
-  await p.getByText(/one stream/i).waitFor();
-  await p.evaluate(() => window.free = true);
-  await p.getByText('Morning',{exact:true}).tap();
-  await p.getByRole('dialog').waitFor({state:'hidden'});
-  await p.evaluate(() => window.guestReady = true);
-  await tap('Browse music as Guest');
-  await p.getByText('Jazz',{exact:true}).tap();
-  const calls = await p.evaluate(() => window.calls);
-  assert.deepEqual(calls.map(c=>[c.service,c.service_data.username]), [
-    ['get_library','chris'],['get_library','wall_guest'],['get_library','melanie'],['search','melanie'],
-    ['play_media','melanie'],['play_media','melanie'],['get_library','wall_guest'],['play_media','wall_guest']]);
-  assert.equal(calls[3].service_data.name,'Morning');
-  for (const req of calls) {
-    assert.equal(req.domain,'music_assistant');
-    if (req.service==='play_media') {
-      assert.equal(req.target.entity_id,'media_player.kitchen_kitchen_panel_media_player_2');
-      assert.equal(req.service_data.media_id,req.service_data.username==='melanie'?'library://track/8':'library://playlist/1');
-    } else assert.equal(req.service_data.config_entry_id,'ma');
-  }
-});
-
-test('Kitchen More Info remembers a local profile and never moves playback on selection', async t => {
-  const dir = mkdtempSync(tmpdir()+'/wall-info-');
+test('room switching is local and selects only visible area players without remounting the dashboard', async t => {
+  const dir = mkdtempSync(tmpdir()+'/wall-room-');
   t.after(() => rmSync(dir,{recursive:true,force:true}));
   execFileSync('tsc',['--strict','--target','ES2022','--outDir',dir,'dashboards/wall-music.ts'],{stdio:'inherit'});
   const browser = await chromium.launch();
   t.after(() => browser.close());
-  const p = await browser.newPage({viewport:{width:360,height:680},hasTouch:true});
-  p.setDefaultTimeout(2500);
+  const p = await browser.newPage({hasTouch:true});
+  p.setDefaultTimeout(3000);
   await p.route('http://ha.test/**',r=>r.fulfill({body:'<body></body>',contentType:'text/html'}));
-  await p.goto('http://ha.test/wall-panel/home');
-  await p.addScriptTag({path:dir+'/wall-music.js'});
-  await p.evaluate(async () => {
-    window.calls=[];
-    const target={state:'Tablet', attributes:{options:['Tablet','Echo Show']}};
-    customElements.define('more-info-media_player',class extends HTMLElement {
-      constructor(){super();this.attachShadow({mode:'open'});}
-      addController(c){this.controller=c;}
-      removeController(){this.controller=null;}
-      disconnectedCallback(){this.controller?.hostDisconnected();}
+  const configs = home.sections.flatMap(s=>s.cards).filter(c=>c.type==='custom:wall-room');
+  assert.equal(configs.length,2);
+  async function mount() {
+    await p.goto('http://ha.test/wall-panel/home');
+    await p.evaluate(()=>{
+      window.loadCardHelpers=async()=>({createCardElement(config){
+        const el=document.createElement('test-'+config.type);
+        el.config=config;
+        el.textContent=config.heading || config.entity;
+        el.onclick=()=>el.dispatchEvent(new CustomEvent('ll-custom',{bubbles:true,composed:true,detail:config.tap_action}));
+        return el;
+      }});
     });
-    let root=document.body;
-    for (const tag of ['home-assistant','ha-more-info-dialog','ha-more-info-info','more-info-content'])
-      root=root.appendChild(document.createElement(tag)).attachShadow({mode:'open'});
-    window.showInfo=(entity_id='media_player.kitchen_media')=>{
-      const panel=document.createElement('more-info-media_player');
-      panel.stateObj={entity_id};
-      panel.hass={states:{'input_select.kitchen_target':target},callService:async (domain,service,data)=>{
-        calls.push([domain,service,data]);target.state=data.option;panel.controller.hostUpdated();
-      },callWS:async req=>{
-        if(req.type==='config/entity_registry/get')return {platform:'music_assistant',config_entry_id:'ma'};
-        calls.push([req.domain,req.service,req.service_data.username]);return {response:{items:[]}};
-      }};
-      root.replaceChildren(panel);
-      window.dispatchEvent(new CustomEvent('hass-more-info',{detail:{entityId:entity_id}}));
-    };
-    showInfo();
+    await p.addScriptTag({path:dir+'/wall-music.js',type:'module'});
+    await p.evaluate(async configs=>{
+      await customElements.whenDefined('wall-room');
+      const entities={
+        'media_player.kitchen_media':{area_id:'k',platform:'custom_universal_media_player'},
+        'media_player.amp':{area_id:'f',platform:'dlna_dmr'},
+        'media_player.family_room_media':{area_id:'f',platform:'custom_universal_media_player'},
+        'media_player.child':{area_id:'d',hidden:true},
+        'media_player.echo':{device_id:'speaker'},
+        'media_player.override':{device_id:'speaker',area_id:'d',hidden:true},
+      };
+      window.hass={entities,devices:{speaker:{area_id:'l'}},states:Object.fromEntries(Object.keys(entities).map(k=>[k,{state:'idle'}])),
+        areas:{k:{name:'Kitchen',area_id:'k'},f:{name:'Family Room',area_id:'f'},l:{name:'Living Room',area_id:'l'},d:{name:'Dining Room',area_id:'d'}}};
+      for(const cfg of configs){const card=document.createElement('wall-room');card.setConfig(cfg);card.hass=hass;document.body.append(card)}
+    },configs);
+  }
+  await mount();
+  const heading=p.locator('test-heading'), media=p.locator('test-media-control');
+  const switchTo=async name=>{
+    await heading.tap();
+    const picker=p.getByRole('dialog');
+    assert.equal(await picker.getByRole('button').count(),10);
+    await picker.getByRole('button',{name,exact:true}).tap();
+    assert.equal(await heading.textContent(),name);
+  };
+  assert.equal(await media.textContent(),'media_player.kitchen_media');
+  await switchTo('Family Room');
+  assert.equal(await media.textContent(),'media_player.family_room_media');
+  const [light,climate,camera]=await heading.evaluate(e=>e.config.badges);
+  assert.equal(light.entity,'light.family_room_group');assert.equal(light.tap_action.action,'toggle');assert.equal(light.hold_action.action,'more-info');
+  assert.equal(climate.entity,'climate.downstairs_2');assert.equal(camera.tap_action.wall_cameras,true);
+  await p.evaluate(()=>{
+    const {['media_player.family_room_media']:removed,...states}=hass.states;
+    for(const card of document.querySelectorAll('wall-room'))card.hass={...hass,states};
   });
-  const speaker=p.getByLabel('Speaker',{exact:true}),profile=p.getByLabel('Profile',{exact:true});
-  const browse=p.getByRole('button',{name:'Browse music'});
-  await profile.waitFor();
-  assert.deepEqual(await profile.locator('option').evaluateAll(els=>Object.fromEntries(els.filter(e=>e.value).map(e=>[e.label,e.value]))),legacyMusic.cards[0].card.profiles);
-  await profile.selectOption('melanie');await speaker.selectOption('Echo Show');
-  assert.ok(await browse.isDisabled());await speaker.selectOption('Tablet');
-  await p.evaluate(()=>showInfo());assert.equal(await profile.inputValue(),'melanie');
-  await browse.tap();await p.getByText(/Nothing here/).waitFor();
-  assert.deepEqual(await p.evaluate(()=>calls),[
-    ...['Echo Show','Tablet'].map(option=>['input_select','select_option',{entity_id:'input_select.kitchen_target',option}]),
-    ['music_assistant','get_library','melanie']]);
-  await p.evaluate(()=>showInfo('media_player.family_room'));assert.equal(await speaker.count(),0);
-});
-
-test('Family Room exposes one room player and a target selector, not the theater', () => {
-  const cards = views.find(v => v.path === 'room').sections.at(-1).cards;
-  assert.deepEqual(cards.map(c => c.entity).filter(Boolean), ['input_select.family_room_target', 'media_player.family_room_media']);
-  assert.equal(cards.at(-1).type, 'media-control');
-  assert.ok(!JSON.stringify(views).includes('"media_player.family_room"'));
+  assert.equal(await media.textContent(),'media_player.amp');
+  await p.evaluate(()=>{for(const card of document.querySelectorAll('wall-room'))card.hass=hass});
+  assert.equal(await media.textContent(),'media_player.family_room_media');
+  await switchTo('Dining Room');assert.equal(await media.count(),0);
+  await switchTo('Living Room');assert.equal(await media.textContent(),'media_player.echo');
+  await mount();assert.equal(await media.textContent(),'media_player.echo');
+  await p.evaluate(()=>{for(const card of document.querySelectorAll('wall-room'))card.hass={...hass,entities:{...hass.entities,'media_player.echo':{device_id:'speaker',hidden:true}}}});
+  assert.equal(await media.count(),0);
+  await switchTo('Landing');assert.equal(await heading.evaluate(e=>e.config.badges[1].entity),'climate.upstairs');
+  await switchTo('Master Bedroom');assert.equal(await heading.evaluate(e=>e.config.badges[1].entity),'climate.master_suite');
 });
 
 test('room media and shared whiteboard', async t => {
-  const rooms = views.filter(v => !v.subview);
-  assert.equal(rooms.length, 9);
   const canvasConfig = find('custom:whiteboard-canvas-card');
-  for (const room of rooms.slice(1)) {
-    let media = room.sections.at(-1).cards.at(-2);
-    const board = room.sections.at(-1).cards.at(-1);
-    assert.equal(board.type, 'custom:wall-whiteboard');
-    if (room.path === 'kitchen') {
-      assert.equal(media.cards[0].card.type, 'custom:wall-music');
-      assert.ok(media.cards[0].conditions.some(c => c.entity === 'input_select.kitchen_target' && c.state === 'Tablet'));
-      assert.equal(media.cards[1].entity, 'input_select.kitchen_target');
-      assert.equal(media.cards[2].entity, 'media_player.kitchen_media');
-      continue;
-    }
-    if (room.path === 'game-room') {
-      assert.equal(media.cards[0].entity, 'input_select.game_room_target');
-      media = media.cards[1];
-    }
-    assert.equal(media.type, 'tile');
-    assert.equal(media.entity, room.path === 'game-room' ? 'media_player.game_room_media' : 'media_player.family_room_media');
-    for (const prefix of ['', 'icon_']) {
-      assert.equal(media[prefix+'tap_action'].action, 'none');
-      assert.equal(media[prefix+'hold_action'].action, 'more-info');
-    }
-  }
   const dir = mkdtempSync(tmpdir()+'/wall-panel-');
   t.after(() => rmSync(dir, {recursive: true, force: true}));
   execFileSync('tsc', ['--strict', '--target', 'ES2022', '--outDir', dir, 'dashboards/wall-whiteboard.ts', 'dashboards/wall-canvas.ts'], {stdio:'inherit'});

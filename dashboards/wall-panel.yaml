@@ -1,6 +1,5 @@
 title: Wall Panel
-# Storage-mode layout snapshot. Home differs from the other eight room views.
-# The URL selects the room for this tablet only. Tap the room heading to switch.
+# One shared Home view. The heading stores the room choice in this browser.
 
 kiosk_mode:
   non_admin_settings:
@@ -18,20 +17,28 @@ views:
     sections:
       - type: grid
         cards:
-          - type: heading
-            heading: Kitchen
-            heading_style: title
-            icon: mdi:countertop-outline
-            tap_action: &rooms {action: navigate, navigation_path: /wall-panel/rooms}
+          - type: custom:wall-room
+            grid_options: {columns: full, rows: auto}
+            rooms:
+              Kitchen: {icon: "mdi:countertop-outline", light: light.kitchen_group}
+              Family Room: {icon: "mdi:sofa", light: light.family_room_group}
+              Dining Room: {icon: "mdi:table-chair", light: light.dining_room_lamps}
+              Living Room: {icon: "mdi:sofa-outline", light: light.living_room_group}
+              Sun Room: {icon: "mdi:weather-sunny", light: light.sun_room_group}
+              Game Room: {icon: "mdi:controller-classic-outline", light: light.game_room_group}
+              Foyer: {icon: "mdi:door", light: light.foyer_group}
+              Landing: {area: Second Floor Landing, icon: "mdi:stairs", light: light.second_floor_landing_group_2, climate: climate.upstairs}
+              Master Bedroom: {icon: "mdi:bed-king-outline", light: light.master_bedroom_group, climate: climate.master_suite}
+            climate: climate.downstairs_2
             badges:
               - type: entity
-                entity: light.kitchen_group
+                entity: $light
                 show_state: true
                 show_icon: true
                 tap_action: {action: toggle}
                 hold_action: {action: more-info}
               - type: entity
-                entity: climate.downstairs_2
+                entity: $climate
                 name: {type: device}
                 show_state: true
                 show_icon: true
@@ -110,8 +117,9 @@ views:
             card_mod: *paper
       - type: grid
         cards:
-          - type: media-control
-            entity: media_player.kitchen_media
+          - type: custom:wall-room
+            media: true
+            grid_options: {columns: full, rows: auto}
             card_mod: *paper
       - type: grid
         column_span: 2
@@ -136,348 +144,6 @@ views:
             smart_contrast: true
             grid_options: {columns: full, rows: 5}
             card_mod: *paper
-
-  - title: Choose a room
-    path: rooms
-    subview: true
-    type: sections
-    max_columns: 1
-    sections:
-      - type: grid
-        cards:
-          - type: grid
-            columns: 3
-            square: false
-            cards:
-              - <<: &choice {type: button, icon_height: 32px}
-                name: Kitchen
-                icon: mdi:countertop-outline
-                tap_action:
-                  <<: &choose {action: navigate, navigation_replace: true}
-                  navigation_path: /wall-panel/home
-              - <<: *choice
-                name: Family Room
-                icon: mdi:sofa
-                tap_action: {<<: *choose, navigation_path: /wall-panel/room}
-              - <<: *choice
-                name: Dining Room
-                icon: mdi:table-chair
-                tap_action: {<<: *choose, navigation_path: /wall-panel/dining-room}
-              - <<: *choice
-                name: Living Room
-                icon: mdi:sofa-outline
-                tap_action: {<<: *choose, navigation_path: /wall-panel/living-room}
-              - <<: *choice
-                name: Sun Room
-                icon: mdi:weather-sunny
-                tap_action: {<<: *choose, navigation_path: /wall-panel/sun-room}
-              - <<: *choice
-                name: Game Room
-                icon: mdi:controller-classic-outline
-                tap_action: {<<: *choose, navigation_path: /wall-panel/game-room}
-              - <<: *choice
-                name: Foyer
-                icon: mdi:door
-                tap_action: {<<: *choose, navigation_path: /wall-panel/foyer}
-              - <<: *choice
-                name: Landing
-                icon: mdi:stairs
-                tap_action: {<<: *choose, navigation_path: /wall-panel/landing}
-              - <<: *choice
-                name: Master Bedroom
-                icon: mdi:bed-king-outline
-                tap_action: {<<: *choose, navigation_path: /wall-panel/master-bedroom}
-
-  # Hide room tabs; share the first two columns and only vary the room controls.
-  - <<: &room_view
-      type: sections
-      max_columns: 3
-      dense_section_placement: true
-      visible: false
-    title: Kitchen
-    path: kitchen
-    sections:
-      - &today
-        type: grid
-        cards:
-          - type: heading
-            heading: Today
-            heading_style: title
-          - type: calendar
-            initial_view: listWeek
-            entities:
-              - calendar.icloud_family
-          - type: todo-list
-            entity: todo.icloud_reminders
-            title: Reminders
-            hide_completed: true
-      - &house
-        type: grid
-        cards:
-          - type: heading
-            heading: Home
-            heading_style: title
-          - type: weather-forecast
-            entity: weather.dark_sky
-            forecast_type: daily
-            forecast_slots: 3
-          - type: tile
-            entity: sensor.waste_collection_schedule
-            name: Next collection
-            icon: mdi:trash-can-outline
-            tap_action:
-              action: more-info
-      - type: grid
-        cards:
-          - <<: &room_heading
-              type: heading
-              heading_style: title
-              tap_action:
-                action: navigate
-                navigation_path: /wall-panel/rooms
-            heading: Kitchen
-          - <<: &controls
-              type: grid
-              columns: 2
-              square: false
-            cards:
-              - <<: &room_light
-                  type: tile
-                  name: Lights
-                  tap_action:
-                    action: toggle
-                  hold_action:
-                    action: navigate
-                    navigation_path: /wall-panel/lights
-                entity: light.kitchen_group
-              - &downstairs
-                  type: tile
-                  entity: climate.downstairs_2
-                  name: Temperature
-              - &alarm
-                type: tile
-                entity: alarm_control_panel.home
-                name: Alarm
-                tap_action:
-                  action: navigate
-                  navigation_path: /wall-panel/security
-              - &away
-                type: tile
-                entity: script.1594508840105
-                name: Away
-                icon: mdi:exit-run
-                tap_action:
-                  action: call-service
-                  service: script.turn_on
-                  target:
-                    entity_id: script.1594508840105
-          - type: vertical-stack
-            cards:
-              - type: conditional
-                conditions:
-                  - condition: state
-                    entity: input_select.kitchen_target
-                    state: Tablet
-                  - condition: state
-                    entity: media_player.kitchen_kitchen_panel_media_player
-                    state_not: [unknown, unavailable]
-                  - condition: state
-                    entity: &tablet media_player.kitchen_kitchen_panel_media_player_2
-                    state_not: [unknown, unavailable]
-                card:
-                  type: custom:wall-music
-                  entity: *tablet
-                  profiles: {Chris: chris, Melanie: melanie, Guest: wall_guest}
-              - <<: &media_target
-                  type: tile
-                  name: Control
-                  icon: mdi:speaker-multiple
-                  hide_state: true
-                  features_position: inline
-                  features: [{type: select-options}]
-                entity: input_select.kitchen_target
-              - type: media-control
-                entity: media_player.kitchen_media
-                card_mod: *paper
-          - &whiteboard
-            type: custom:wall-whiteboard
-            grid_options: {columns: full, rows: auto}
-
-  - <<: *room_view
-    title: Dining Room
-    path: dining-room
-    sections:
-      - *today
-      - *house
-      - type: grid
-        cards:
-          - {<<: *room_heading, heading: Dining Room}
-          - <<: *controls
-            cards:
-              - {<<: *room_light, entity: light.dining_room_lamps}
-              - *downstairs
-              - *alarm
-              - *away
-          - &music
-            <<: &now_playing
-              type: tile
-              icon: mdi:music-note
-              state_content: [state, media_title, media_artist]
-              tap_action: {action: none}
-              icon_tap_action: {action: none}
-              hold_action: {action: more-info}
-              icon_hold_action: {action: more-info}
-              grid_options: {columns: full}
-            name: Music · Family Room
-            entity: media_player.family_room_media
-          - *whiteboard
-
-  - <<: *room_view
-    title: Living Room
-    path: living-room
-    sections:
-      - *today
-      - *house
-      - type: grid
-        cards:
-          - {<<: *room_heading, heading: Living Room}
-          - <<: *controls
-            cards:
-              - {<<: *room_light, entity: light.living_room_group}
-              - *downstairs
-              - *alarm
-              - *away
-          - *music
-          - *whiteboard
-
-  - <<: *room_view
-    title: Sun Room
-    path: sun-room
-    sections:
-      - *today
-      - *house
-      - type: grid
-        cards:
-          - {<<: *room_heading, heading: Sun Room}
-          - <<: *controls
-            cards:
-              - {<<: *room_light, entity: light.sun_room_group}
-              - *downstairs
-              - *alarm
-              - *away
-          - *music
-          - *whiteboard
-
-  - <<: *room_view
-    title: Game Room
-    path: game-room
-    sections:
-      - *today
-      - *house
-      - type: grid
-        cards:
-          - {<<: *room_heading, heading: Game Room}
-          - <<: *controls
-            cards:
-              - {<<: *room_light, entity: light.game_room_group}
-              - *downstairs
-              - *alarm
-              - *away
-          - type: vertical-stack
-            grid_options: {columns: full}
-            cards:
-              - {<<: *media_target, entity: input_select.game_room_target}
-              - <<: *now_playing
-                name: Media · Game Room
-                entity: media_player.game_room_media
-          - *whiteboard
-
-  - <<: *room_view
-    title: Foyer
-    path: foyer
-    sections:
-      - *today
-      - *house
-      - type: grid
-        cards:
-          - {<<: *room_heading, heading: Foyer}
-          - <<: *controls
-            cards:
-              - {<<: *room_light, entity: light.foyer_group}
-              - *downstairs
-              - *alarm
-              - *away
-          - *music
-          - *whiteboard
-
-  - <<: *room_view
-    title: Landing
-    path: landing
-    sections:
-      - *today
-      - *house
-      - type: grid
-        cards:
-          - {<<: *room_heading, heading: Landing}
-          - <<: *controls
-            cards:
-              - {<<: *room_light, entity: light.second_floor_landing_group_2}
-              - {type: tile, entity: climate.upstairs, name: Temperature}
-              - *alarm
-              - *away
-          - *music
-          - *whiteboard
-
-  - <<: *room_view
-    title: Master Bedroom
-    path: master-bedroom
-    sections:
-      - *today
-      - *house
-      - type: grid
-        cards:
-          - {<<: *room_heading, heading: Master Bedroom}
-          - <<: *controls
-            cards:
-              - {<<: *room_light, entity: light.master_bedroom_group}
-              - {type: tile, entity: climate.master_suite, name: Temperature}
-              - *alarm
-              - *away
-          - *music
-          - *whiteboard
-
-  - title: Room
-    path: room
-    subview: true
-    type: sections
-    max_columns: 2
-    sections:
-      - type: grid
-        cards:
-          - type: heading
-            heading: Family Room
-            heading_style: title
-            icon: mdi:sofa
-            tap_action: *rooms
-            card_mod:
-              style: |
-                .content[role="button"] { min-height: 44px; flex: 1; }
-          - type: light
-            entity: light.family_room_group
-            name: Family Room Lights
-          - type: thermostat
-            entity: climate.downstairs_2
-            name: Downstairs
-      - type: grid
-        cards:
-          - type: heading
-            heading: Media
-            heading_style: title
-          - <<: *media_target
-            entity: input_select.family_room_target
-            grid_options: {columns: full}
-          - type: media-control
-            entity: media_player.family_room_media
 
   - title: Lights
     path: lights
