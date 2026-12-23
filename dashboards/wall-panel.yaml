@@ -276,7 +276,10 @@ views:
               - type: conditional
                 conditions:
                   - condition: state
-                    entity: &panel media_player.kitchen_kitchen_panel_media_player
+                    entity: input_select.kitchen_target
+                    state: Tablet
+                  - condition: state
+                    entity: media_player.kitchen_kitchen_panel_media_player
                     state_not: [unknown, unavailable]
                   - condition: state
                     entity: &tablet media_player.kitchen_kitchen_panel_media_player_2
@@ -285,27 +288,17 @@ views:
                   type: custom:wall-music
                   entity: *tablet
                   profiles: {Chris: chris, Melanie: melanie, Guest: wall_guest}
-              - type: custom:state-switch
-                entity: template
-                default: echo
-                template: >-
-                  {% set panel = states('media_player.kitchen_kitchen_panel_media_player') %}
-                  {% set tablet = states('media_player.kitchen_kitchen_panel_media_player_2') %}
-                  {% set echo = states('media_player.kitchen_kitchen_echo_show') %}
-                  {% set missing = ['unknown', 'unavailable'] %}
-                  {% set active = ['playing', 'buffering'] %}
-                  {% if panel not in missing and tablet in active %}tablet
-                  {% elif panel in active %}panel
-                  {% elif echo in active %}echo
-                  {% elif panel not in missing and tablet == 'paused' %}tablet
-                  {% elif panel == 'paused' or (echo in missing and panel not in missing) %}panel
-                  {% elif echo not in missing %}echo
-                  {% else %}offline{% endif %}
-                states:
-                  tablet: {type: media-control, entity: *tablet, name: Tablet Speaker, card_mod: *paper}
-                  panel: {type: media-control, entity: *panel, name: Kitchen panel, card_mod: *paper}
-                  echo: {type: media-control, entity: media_player.kitchen_kitchen_echo_show, name: Echo Show, card_mod: *paper}
-                  offline: {type: markdown, content: Kitchen audio offline, card_mod: *paper}
+              - <<: &media_target
+                  type: tile
+                  name: Control
+                  icon: mdi:speaker-multiple
+                  hide_state: true
+                  features_position: inline
+                  features: [{type: select-options}]
+                entity: input_select.kitchen_target
+              - type: media-control
+                entity: media_player.kitchen_media
+                card_mod: *paper
           - &whiteboard
             type: custom:wall-whiteboard
             grid_options: {columns: full, rows: auto}
@@ -390,9 +383,13 @@ views:
               - *downstairs
               - *alarm
               - *away
-          - <<: *now_playing
-            name: Media · Game Room
-            entity: media_player.samsung_un65js8000
+          - type: vertical-stack
+            grid_options: {columns: full}
+            cards:
+              - {<<: *media_target, entity: input_select.game_room_target}
+              - <<: *now_playing
+                name: Media · Game Room
+                entity: media_player.game_room_media
           - *whiteboard
 
   - <<: *room_view
@@ -476,13 +473,8 @@ views:
           - type: heading
             heading: Media
             heading_style: title
-          - type: tile
+          - <<: *media_target
             entity: input_select.family_room_target
-            name: Control
-            icon: mdi:speaker-multiple
-            hide_state: true
-            features_position: inline
-            features: [{type: select-options}]
             grid_options: {columns: full}
           - type: media-control
             entity: media_player.family_room_media

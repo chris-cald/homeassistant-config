@@ -183,16 +183,22 @@ test('room media and shared whiteboard', async t => {
   assert.equal(rooms.length, 9);
   const canvasConfig = find('custom:whiteboard-canvas-card');
   for (const room of rooms.slice(1)) {
-    const media = room.sections.at(-1).cards.at(-2);
+    let media = room.sections.at(-1).cards.at(-2);
     const board = room.sections.at(-1).cards.at(-1);
     assert.equal(board.type, 'custom:wall-whiteboard');
     if (room.path === 'kitchen') {
       assert.equal(media.cards[0].card.type, 'custom:wall-music');
-      assert.equal(media.cards[1].type, 'custom:state-switch');
+      assert.ok(media.cards[0].conditions.some(c => c.entity === 'input_select.kitchen_target' && c.state === 'Tablet'));
+      assert.equal(media.cards[1].entity, 'input_select.kitchen_target');
+      assert.equal(media.cards[2].entity, 'media_player.kitchen_media');
       continue;
     }
+    if (room.path === 'game-room') {
+      assert.equal(media.cards[0].entity, 'input_select.game_room_target');
+      media = media.cards[1];
+    }
     assert.equal(media.type, 'tile');
-    assert.equal(media.entity, room.path === 'game-room' ? 'media_player.samsung_un65js8000' : 'media_player.family_room_media');
+    assert.equal(media.entity, room.path === 'game-room' ? 'media_player.game_room_media' : 'media_player.family_room_media');
     for (const prefix of ['', 'icon_']) {
       assert.equal(media[prefix+'tap_action'].action, 'none');
       assert.equal(media[prefix+'hold_action'].action, 'more-info');

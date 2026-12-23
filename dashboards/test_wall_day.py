@@ -13,7 +13,7 @@ from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
 from homeassistant.util.yaml import parse_yaml
 
 
-async def test(folder, package, view):
+async def test(folder, package):
     os.chdir(folder)
     Path('custom_components').mkdir()
     Path('custom_components/waste_collection_schedule').symlink_to('/config/custom_components/waste_collection_schedule')
@@ -61,25 +61,7 @@ async def test(folder, package, view):
         days = (weekday - date.today().weekday()) % 7
         assert state and int(state.state) == days, state
         assert (date.today() + timedelta(days=days)).isoformat() in state.attributes
-    from homeassistant.helpers.template import Template
-    shortcut, music = view['sections'][-1]['cards'][-2]['cards']
-    source = Template(music['template'], hass)
-    for panel, echo, expected in [('unavailable','idle','echo'), ('idle','playing','echo'),
-                                  ('playing','playing','panel'), ('paused','playing','echo'),
-                                  ('paused','idle','panel'), ('idle','unavailable','panel'),
-                                  ('unavailable','unavailable','offline')]:
-        hass.states.async_set(music['states']['panel']['entity'], panel)
-        hass.states.async_set(music['states']['echo']['entity'], echo)
-        assert source.async_render() == expected, (panel, echo, source.async_render())
-    for tablet, panel, echo, expected in [('idle','idle','idle','echo'), ('idle','idle','playing','echo'),
-                                          ('playing','playing','playing','tablet'), ('buffering','idle','idle','tablet'),
-                                          ('paused','paused','playing','echo'), ('paused','paused','idle','tablet'),
-                                          ('unavailable','playing','idle','panel'), ('idle','unavailable','unavailable','offline')]:
-        for key, state in [('tablet',tablet), ('panel',panel), ('echo',echo)]:
-            hass.states.async_set(music['states'][key]['entity'], state)
-        assert source.async_render() == expected, (tablet, panel, echo, source.async_render())
-    assert {c['entity'] for c in shortcut['conditions']} == {music['states'][k]['entity'] for k in ('panel','tablet')}
-    print('Weekly WCS date keys and Kitchen audio selection passed')
+    print('Weekly WCS date keys passed')
     def today():
         return [p for p in ('chris', 'melanie', 'jackson', 'miles', 'connor', 'sydney')
                 if hass.states.is_state(f'binary_sensor.wall_{p}_today', 'on')]
@@ -109,6 +91,6 @@ async def test(folder, package, view):
 
 
 if __name__ == '__main__':
-    package, dashboard = json.load(sys.stdin)
+    package, _ = json.load(sys.stdin)
     with tempfile.TemporaryDirectory() as folder:
-        asyncio.run(test(folder, parse_yaml(package)['wall_day'], next(v for v in parse_yaml(dashboard)['views'] if v['path'] == 'kitchen')))
+        asyncio.run(test(folder, parse_yaml(package)['wall_day']))
