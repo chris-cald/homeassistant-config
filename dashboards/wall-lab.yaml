@@ -1,0 +1,218 @@
+title: Wall Lab
+# Independent room selection; devices, personal music and the board are live.
+
+kiosk_mode:
+  non_admin_settings:
+    hide_header: true
+  user_settings:
+    - users: [Argyle]
+      hide_dialog_header_history: true
+views:
+  - title: Home
+    path: home
+    icon: mdi:home
+    type: sections
+    max_columns: 2
+    dense_section_placement: true
+    badges: []
+    header: {layout: responsive, badges_position: top, badges_wrap: wrap}
+    sections:
+      - type: grid
+        cards:
+          - type: custom:wall-room
+            grid_options: {columns: full, rows: auto}
+            lab: true
+            rooms:
+              Kitchen: {light: light.kitchen_group, target: input_select.kitchen_target}
+              Family Room: {light: light.family_room_group, target: input_select.family_room_target}
+              Dining Room: {light: light.dining_room_group}
+              Living Room: {light: light.living_room_group}
+              Sun Room: {light: light.sun_room_group}
+              Game Room: {light: light.game_room_group, target: input_select.game_room_target}
+              Foyer: {light: light.foyer_group}
+              Upstairs Hall: {area: Upstairs Hall, light: light.second_floor_landing_group, climate: climate.upstairs}
+              Master Bedroom: {light: light.master_bedroom_group, climate: climate.master_suite}
+            climate: climate.downstairs_2
+            badges:
+              - type: entity
+                entity: $light
+                show_state: true
+                show_icon: true
+                tap_action: {action: toggle}
+                hold_action: {action: more-info}
+              - type: entity
+                entity: $climate
+                name: {type: device}
+                show_state: true
+                show_icon: true
+                state_content: current_temperature
+                tap_action: {action: more-info}
+              - type: entity
+                entity: binary_sensor.argyle_all_cameras_cycle_motion
+                show_state: true
+                show_icon: true
+                icon: mdi:video
+                color: orange
+                tap_action: {action: fire-dom-event, wall_cameras: true}
+                hold_action: {action: more-info}
+          - type: clock
+            clock_size: medium
+            show_seconds: false
+            grid_options: {columns: full}
+            card_mod: &paper
+              style: |
+                ha-card {
+                  --ha-card-border-radius: 22px;
+                  --ha-card-border-width: 0px;
+                  --ha-card-background: color-mix(in srgb, var(--card-background-color) 94%, #e8c998);
+                  --primary-color: #487e72;
+                  --ha-tile-info-primary-font-size: 19px;
+                  --ha-tile-info-secondary-font-size: 16px;
+                }
+          - type: weather-forecast
+            entity: weather.exterior_pirate_weather
+            show_current: true
+            show_forecast: true
+            forecast_type: hourly
+            forecast_slots: 24
+            secondary_info_attribute: wind_speed
+            name: ''
+            tap_action: {action: more-info}
+            card_mod: *paper
+          - type: custom:wall-room
+            lab: true
+            media: true
+            grid_options: {columns: full, rows: auto}
+            card_mod: *paper
+      - type: grid
+        cards:
+          - type: custom:calendar-card-pro
+            view_layout: {grid-area: agenda}
+            config_version: 6
+            view: column
+            days_to_show: 3
+            entities:
+              - entity: calendar.family
+                accent_color: '#488074'
+            todo_lists:
+              - entity: todo.reminders
+                label: Reminders
+                link_calendar: calendar.family
+            todos: {view_in: card}
+            weather_entity: weather.exterior_pirate_weather
+            show_past_events: true
+            show_empty_days: true
+            list:
+              card_max_height: 58dvh
+              event_font_size: 17px
+              time_font_size: 15px
+              location_font_size: 14px
+              day_spacing: 14px
+            column:
+              min_day_width: 180
+              min_days_to_show: 3
+              min_days_fallback: list
+              card_height: 58dvh
+              day_font_size: 28px
+              weekday_font_size: 16px
+              event_font_size: 17px
+              time_font_size: 15px
+              location_font_size: 14px
+              event_gap: 6px
+              event_spacing: 6px
+              event_background_opacity: 12
+              vertical_line_width: 3px
+            tap_action: {action: overlay}
+            hold_action: {action: add-event}
+            toolbar:
+              show: true
+              view_switcher: true
+              view_switcher_layouts: [column, todos]
+              navigation: false
+              search: false
+              refresh: false
+              todos: false
+              add_event: false
+              legend: false
+            overlay:
+              view: month
+              toolbar:
+                search: true
+                todos: true
+                add_event: true
+                view_switcher_layouts: [list, column, grid, month, todos]
+                legend: chips
+            card_mod: *paper
+      - type: grid
+        column_span: 2
+        cards:
+          - type: custom:whiteboard-canvas-card
+            title: Canvas Studio
+            enable_printing: false
+            printer_ip: ''
+            printer_port: 631
+            print_mode: ipp
+            ha_print_service: notify.printer
+            gateway_url: ''
+            canvas_bg: blank
+            confirm_discard: true
+            height: 560
+            max_history_items: 30
+            sync_channel: canvas_studio
+            enable_sync: true
+            theme_mode: auto
+            hide_header: true
+            full_height: true
+            smart_contrast: true
+            grid_options: {columns: full, rows: auto}
+            card_mod: *paper
+
+  - title: Lights
+    path: lights
+    subview: true
+    type: sections
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Whole Home Lighting
+            heading_style: title
+          - type: grid
+            columns: 2
+            square: false
+            cards:
+              - type: tile
+                entity: light.first_floor
+                name: First Floor
+              - type: tile
+                entity: light.second_floor
+                name: Second Floor
+              - type: tile
+                entity: light.third_floor
+                name: Third Floor
+              - type: tile
+                entity: light.exterior_security_group
+                name: Exterior Security
+
+  - title: Security
+    path: security
+    subview: true
+    type: sections
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Security
+            heading_style: title
+          - type: alarm-panel
+            entity: alarm_control_panel.home
+            name: Home Alarm
+          - type: tile
+            entity: script.1594507915785
+            name: Goodnight
+            icon: mdi:weather-night
+            tap_action:
+              action: call-service
+              service: script.turn_on
+              target:
+                entity_id: script.1594507915785

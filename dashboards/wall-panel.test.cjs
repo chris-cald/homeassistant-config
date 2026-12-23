@@ -68,12 +68,13 @@ test('room switching is local and selects only visible area players without remo
   await p.route('http://ha.test/**',r=>r.fulfill({body:'<body></body>',contentType:'text/html'}));
   const configs = home.sections.flatMap(s=>s.cards).filter(c=>c.type==='custom:wall-room');
   assert.equal(configs.length,2);
-  async function mount() {
-    await p.goto('http://ha.test/wall-panel/home');
+  async function mount(path='wall-panel',cards=configs) {
+    await p.goto(`http://ha.test/${path}/home`);
     await p.evaluate(()=>{
       window.loadCardHelpers=async()=>({createCardElement(config){
         const el=document.createElement('test-'+config.type);
         el.config=config;
+        el.style.display='block';
         el.textContent=config.heading || config.entity;
         if(config.type==='media-control')el.attachShadow({mode:'open'}).innerHTML='<div class="top-info"><div><button class="more-info"></button></div></div>';
         el.onclick=()=>el.dispatchEvent(new CustomEvent('ll-custom',{bubbles:true,composed:true,detail:config.tap_action}));
@@ -102,7 +103,7 @@ test('room switching is local and selects only visible area players without remo
         if(req.service==='get_library')return {response:{items:[{name:req.service_data.username+' mix',uri:'library://playlist/1',media_type:'playlist'}]}};
       };
       for(const cfg of configs){const card=document.createElement('wall-room');card.setConfig(cfg);card.hass=hass;document.body.append(card)}
-    },configs);
+    },cards);
   }
   await mount();
   const heading=p.locator('test-heading'), media=p.locator('test-media-control');
@@ -159,6 +160,35 @@ test('room switching is local and selects only visible area players without remo
   await switchTo('Upstairs Hall');assert.equal(await heading.evaluate(e=>e.config.badges[1].entity),'climate.upstairs');
   assert.equal(await icon(),'mdi:stairs-up');
   await switchTo('Master Bedroom');assert.equal(await heading.evaluate(e=>e.config.badges[1].entity),'climate.master_suite');
+
+  const lab=JSON.parse(execFileSync('ruby',['-ryaml','-rjson','-e',
+    'puts YAML.safe_load(File.read("dashboards/wall-lab.yaml"), aliases:true)["views"].first.to_json']));
+  const cards=lab.sections.flatMap(s=>s.cards);
+  assert.deepEqual(cards.find(c=>c.type==='custom:whiteboard-canvas-card'),find('custom:whiteboard-canvas-card'));
+  const slots=cards.filter(c=>c.type==='custom:wall-room');
+  await mount('wall-lab',slots);
+  assert.equal(await heading.textContent(),'Kitchen');
+  await switchTo('Family Room');
+  await mount('wall-lab',slots);
+  assert.equal(await media.textContent(),'media_player.family_room_media');
+  await p.evaluate(()=>{
+    hass.states['light.family_room_group']={state:'on',attributes:{entity_id:['light.lamp','light.table'],supported_color_modes:['brightness']}};
+    hass.states['light.lamp']={state:'off',attributes:{supported_color_modes:['rgb']}};
+    hass.states['light.table']={state:'on',attributes:{supported_color_modes:['onoff']}};
+    hass.states['input_select.family_room_target']={state:'Theater'};
+    hass.states['media_player.family_room_media'].attributes={source_list:['TV Audio','Apple TV']};
+    hass.states['climate.downstairs_2']={state:'heat'};
+  });
+  await p.getByRole('button',{name:'Controls'}).tap();
+  const controls=p.locator('ha-dialog');
+  assert.deepEqual(await controls.locator('test-custom\\:bubble-card').evaluateAll(cards=>cards.map(c=>[c.config.entity,c.config.button_type||c.config.card_type])),[
+    ['light.family_room_group','slider'],['light.lamp','slider'],['light.table','switch'],
+    ['climate.downstairs_2','climate'],['input_select.family_room_target','select'],['media_player.family_room_media','select']]);
+  assert.deepEqual(await p.evaluate(()=>calls),[]);
+  await controls.evaluate(d=>d.dispatchEvent(new Event('closed')));
+  assert.equal(await controls.count(),0);
+  await mount();assert.equal(await heading.textContent(),'Master Bedroom');
+  assert.equal(await p.getByRole('button',{name:'Controls'}).count(),0);
 });
 
 test('room media and shared whiteboard', async t => {
@@ -284,7 +314,7 @@ test('room media and shared whiteboard', async t => {
     assert.deepEqual(errors,[]);
 
     // Actual community card; only the authenticated HA transport is simulated.
-    await page.goto('http://ha.test/wall-panel/home');
+    await page.goto('http://ha.test/wall-lab/home');
     await page.addScriptTag({path:process.env.CANVAS_JS});
     await page.addScriptTag({path:dir+'/wall-canvas.js', type:'module'});
     await page.evaluate(config => {

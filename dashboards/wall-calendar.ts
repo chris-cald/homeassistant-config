@@ -14,7 +14,7 @@ type Agenda = HTMLElement & {
   requestUpdate():void;
 };
 const people = ['chris','melanie','jackson','miles','connor','sydney'];
-const home = /^\/wall-panel(?:\/home)?\/?$/;
+const home = /^\/wall-(?:panel|lab)(?:\/home)?\/?$/;
 function family(card: Agenda) {
   const ids = card.config?.entities?.map(e => typeof e === 'string' ? e : e.entity);
   // A zero-match selection must never hide the reset control.

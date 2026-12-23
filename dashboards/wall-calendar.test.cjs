@@ -174,6 +174,9 @@ require('node:test')('Family agenda filters individual shared events, not calend
   await navigate('/wall-panel/kitchen');
   await bar.waitFor({state:'detached'});
   await rows.getByText('Shared',{exact:true}).waitFor();
+  await navigate('/wall-lab/home');
+  await page.evaluate(() => mount());
+  await chip('All').waitFor();
   await navigate('/wall-panel');
   await page.evaluate(() => mount());
   await chip('All').waitFor();

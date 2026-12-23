@@ -112,7 +112,7 @@ function privateSync(studio: Studio, dialog: HTMLDialogElement, edit: HTMLButton
   if (studio._hass && studio.isConnected) void studio.loadServerChannelCache();
 }
 
-const homePanel = /^\/wall-panel(?:\/home)?\/?$/;
+const homePanel = /^\/wall-(?:panel|lab)(?:\/home)?\/?$/;
 function preview(studio: Studio) {
   if (!homePanel.test(location.pathname) || studio._config?.sync_channel !== 'canvas_studio') return;
   const root = studio.shadowRoot;

@@ -1,26 +1,28 @@
 // Two small slots in Home. HA owns the cards, controls and media browser.
-type Room = {area?:string; light:string; climate?:string};
-type RoomConfig = {rooms:Record<string,Room>; climate:string; badges:{entity:string}[]; media?:boolean; card_mod?:object};
+type Room = {area?:string; light:string; climate?:string; target?:string};
+type RoomConfig = {rooms:Record<string,Room>; climate:string; badges:{entity:string}[]; media?:boolean; lab?:boolean; card_mod?:object};
 type RoomHass = {
   areas:Record<string,{name:string;area_id:string;icon?:string|null}>;
   devices:Record<string,{area_id?:string}>;
   entities:Record<string,{hidden?:boolean;area_id?:string;device_id?:string;platform:string}>;
-  states:Record<string,{state:string;attributes?:{active_child?:string}}>;
+  states:Record<string,{state:string;attributes?:{active_child?:string; entity_id?:string[]; supported_color_modes?:string[]; source_list?:string[]}}>;
   callWS(request:object):Promise<{platform?:string;config_entry_id?:string;response?:Record<string,MusicItem[]>}>;
 };
 type NativeCard = HTMLElement & {hass:RoomHass};
 interface Window { loadCardHelpers():Promise<{createCardElement(config:object):NativeCard}> }
-const roomKey = 'wall-panel.room';
-let selected = 'Kitchen';
-try { selected = localStorage.getItem(roomKey) || selected; } catch { /* Session only. */ }
-let area = selected;
+function roomChoice(key:string) {
+  let selected = 'Kitchen';
+  try { selected = localStorage.getItem(key) || selected; } catch { /* Session only. */ }
+  return {key,selected,area:selected};
+}
+const panelRoom = roomChoice('wall-panel.room'), labRoom = roomChoice('wall-lab.room');
 
-function roomArea(hass:RoomHass) {
+function roomArea(hass:RoomHass,area:string) {
   return Object.values(hass.areas).find(a=>a.name===area);
 }
 
-function roomPlayers(hass:RoomHass) {
-  const id = roomArea(hass)?.area_id;
+function roomPlayers(hass:RoomHass,area:string) {
+  const id = roomArea(hass,area)?.area_id;
   if (!id) return [];
   const controllers:string[] = [], others:string[] = [];
   for (const [key,entry] of Object.entries(hass.entities)) {
@@ -152,15 +154,18 @@ customElements.define('wall-profile',WallProfile);
 
 class WallRoom extends HTMLElement {
   private config!:RoomConfig;
+  private choice = panelRoom;
   private current?:RoomHass;
   private card?:NativeCard;
   private key?:string;
   private players:string[] = [];
   private profile?:WallProfile;
+  private controls:NativeCard[] = [];
   private helpers?:Awaited<ReturnType<Window['loadCardHelpers']>>;
 
   setConfig(config:RoomConfig) {
     this.config = config;
+    this.choice = config.lab ? labRoom : panelRoom;
     this.key = undefined;
     if (!config.media) {
       // Old bookmarks otherwise render the default cards under a non-Home URL,
@@ -173,18 +178,19 @@ class WallRoom extends HTMLElement {
         location.replace('/wall-panel/home');
         return;
       }
-      if (!Object.hasOwn(config.rooms,selected)) selected = Object.keys(config.rooms)[0];
-      area = config.rooms[selected].area ?? selected;
-      window.dispatchEvent(new Event(roomKey));
+      const choice = this.choice;
+      if (!Object.hasOwn(config.rooms,choice.selected)) choice.selected = Object.keys(config.rooms)[0];
+      choice.area = config.rooms[choice.selected].area ?? choice.selected;
+      window.dispatchEvent(new Event('wall-room-changed'));
     }
     this.refresh();
   }
   async connectedCallback() {
-    window.addEventListener(roomKey,this.refresh);
+    window.addEventListener('wall-room-changed',this.refresh);
     this.helpers = await window.loadCardHelpers();
     this.refresh();
   }
-  disconnectedCallback() { window.removeEventListener(roomKey,this.refresh); }
+  disconnectedCallback() { window.removeEventListener('wall-room-changed',this.refresh); }
   set hass(hass:RoomHass) {
     const prev = this.current;
     this.current = hass;
@@ -193,16 +199,17 @@ class WallRoom extends HTMLElement {
     else this.renderRoom();
   }
   private refresh = () => {
-    if (this.config?.media && this.current) this.players = roomPlayers(this.current);
+    if (this.config?.media && this.current) this.players = roomPlayers(this.current,this.choice.area);
     this.renderRoom();
   };
   private renderRoom() {
     const cfg = this.config, hass = this.current;
     if (!cfg || !hass || !this.helpers) return;
-    const key = cfg.media ? this.players.find(id=>hass.states[id]) : selected;
+    const key = cfg.media ? this.players.find(id=>hass.states[id]) : this.choice.selected;
     if (key===this.key && this.card) {
       this.card.hass = hass;
       if (this.profile) this.profile.hass=hass;
+      for (const card of this.controls) card.hass=hass;
       return;
     }
     this.profile=undefined;
@@ -220,7 +227,7 @@ class WallRoom extends HTMLElement {
       const badges = cfg.badges.map(b=>({...b, entity:b.entity==='$light' ? room.light :
         b.entity==='$climate' ? room.climate ?? cfg.climate : b.entity}));
       this.card = this.helpers.createCardElement({type:'heading',heading:key,heading_style:'title',
-        icon:roomArea(hass)?.icon || 'mdi:home-outline',
+        icon:roomArea(hass,this.choice.area)?.icon || 'mdi:home-outline',
         badges,tap_action:{action:'fire-dom-event',choose_room:true},
         card_mod:{style:'.content[role="button"] { min-height:44px }'}});
       this.card.addEventListener('ll-custom',event=>{
@@ -228,7 +235,18 @@ class WallRoom extends HTMLElement {
       });
     }
     this.card.hass = hass;
+    this.controls = [];
     this.replaceChildren(this.card);
+    this.style.display = cfg.lab && !cfg.media ? 'grid' : '';
+    if (cfg.lab && !cfg.media) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.setAttribute('aria-haspopup','dialog');
+      button.style.cssText='display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:44px;font:inherit;font-weight:500;color:inherit;background:var(--secondary-background-color);border:0;border-radius:24px;cursor:pointer';
+      button.innerHTML='<ha-icon icon="mdi:tune-variant"></ha-icon> Controls';
+      button.onclick=()=>this.showControls(key,cfg.rooms[key]);
+      this.append(button);
+    }
     if (key==='media_player.kitchen_media') {
       const card=this.card;
       const addProfile=()=>{
@@ -252,11 +270,47 @@ class WallRoom extends HTMLElement {
       else void customElements.whenDefined(card.localName).then(connect);
     }
   }
+  private showControls(name:string,room:Room) {
+    const hass=this.current!, states=hass.states;
+    const dialog=document.createElement('ha-dialog') as HTMLElement & {headerTitle:string;open:boolean};
+    dialog.headerTitle=name;
+    dialog.setAttribute('aria-label',name);
+    const grid=document.createElement('div');
+    grid.style.cssText='display:grid;gap:9px;min-width:0;padding-bottom:12px';
+    const add=(card_type:string,entity:string,options:object={})=>{
+      const state=states[entity];
+      if (!state) return;
+      const card=this.helpers!.createCardElement(['unavailable','unknown'].includes(state.state)
+        ? {type:'tile',entity,tap_action:{action:'more-info'},icon_tap_action:{action:'more-info'}}
+        : {type:'custom:bubble-card',card_type,entity,...options});
+      card.hass=hass;
+      grid.append(card);
+      this.controls.push(card);
+    };
+    for (const entity of [room.light,...(states[room.light]?.attributes?.entity_id ?? [])]) {
+      const slider=states[entity]?.attributes?.supported_color_modes?.some(mode=>!['onoff','unknown'].includes(mode));
+      add('button',entity,{
+        ...(entity===room.light ? {name:'All lights',icon:'mdi:lightbulb-group-outline'} : {}),
+        button_type:slider?'slider':'switch',show_state:!slider,show_attribute:!!slider,attribute:'brightness',
+        relative_slide:true,slider_live_update:false,hold_action:{action:'more-info'},
+      });
+    }
+    add('climate',room.climate ?? this.config.climate,{show_state:true});
+    if (room.target) add('select',room.target,{name:'Play on',icon:'mdi:speaker',show_state:true});
+    const player=roomPlayers(hass,this.choice.area).find(id=>states[id]);
+    if (player && states[player].attributes?.source_list?.length) {
+      add('select',player,{name:'Input',icon:'mdi:audio-input-rca',select_attribute:'source_list',show_attribute:true,attribute:'source'});
+    }
+    dialog.append(grid);
+    dialog.addEventListener('closed',()=>{this.controls=[];dialog.remove()},{once:true});
+    this.append(dialog);
+    dialog.open=true;
+  }
   private selectRoom(name:string) {
-    selected = name;
-    area = this.config.rooms[name].area ?? name;
-    try { localStorage.setItem(roomKey,name); } catch { /* Session only. */ }
-    window.dispatchEvent(new Event(roomKey));
+    this.choice.selected = name;
+    this.choice.area = this.config.rooms[name].area ?? name;
+    try { localStorage.setItem(this.choice.key,name); } catch { /* Session only. */ }
+    window.dispatchEvent(new Event('wall-room-changed'));
   }
   private choose() {
     const picker = document.createElement('dialog');
@@ -272,7 +326,7 @@ class WallRoom extends HTMLElement {
       const button = document.createElement('button');
       button.textContent = name;
       button.style.cssText='font:inherit;color:inherit;background:var(--secondary-background-color);border:0;border-radius:12px;min-height:54px;cursor:pointer';
-      if (name===selected) {button.setAttribute('aria-current','true');button.style.border='2px solid var(--primary-color)';}
+      if (name===this.choice.selected) {button.setAttribute('aria-current','true');button.style.border='2px solid var(--primary-color)';}
       button.onclick = () => {
         picker.close();
         if (name!=='Cancel') this.selectRoom(name);
@@ -292,7 +346,7 @@ type PlayerInfo = HTMLElement & {stateObj?:{entity_id:string}; hass:RoomHass;
 window.addEventListener('hass-more-info',async event=>{
   const id = (event as CustomEvent).detail?.entityId;
   const match = /^media_player\.(kitchen|family_room|game_room)_media$/.exec(id);
-  if (!match || !/^\/wall-panel(?:\/home)?\/?$/.test(location.pathname)) return;
+  if (!match || !/^\/wall-(?:panel|lab)(?:\/home)?\/?$/.test(location.pathname)) return;
   const target = `input_select.${match[1]}_target`;
   const helpers = await window.loadCardHelpers();
   await customElements.whenDefined('more-info-media_player');

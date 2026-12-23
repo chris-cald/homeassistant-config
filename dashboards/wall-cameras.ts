@@ -139,7 +139,7 @@ class WallCameras extends HTMLElement {
   };
 
   private sync = () => {
-    this.hidden = document.hidden || !/^\/wall-panel(?:\/home)?\/?$/.test(location.pathname) ||
+    this.hidden = document.hidden || !/^\/wall-(?:panel|lab)(?:\/home)?\/?$/.test(location.pathname) ||
       new URLSearchParams(location.search).has('edit') || !!this.board.shadowRoot!.querySelector('dialog[open]');
     this.update(this.board._hass);
   };

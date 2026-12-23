@@ -419,6 +419,11 @@ test('a cached Home card cannot carry a viewer into edit mode or another view', 
   await navigate('/wall-panel/home?edit=1');
   await open();
   assert.equal(await cameras.getByRole('dialog').isVisible(),false);
+  await navigate('/wall-lab/home');
+  await open();
+  await cameras.getByRole('dialog').waitFor();
+  await navigate('/wall-lab/security');
+  assert.equal(await cameras.getByRole('dialog').isVisible(),false);
   await navigate('/wall-panel/home');
   await open();
   await cameras.getByRole('dialog').waitFor();
