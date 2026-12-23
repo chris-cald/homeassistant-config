@@ -144,6 +144,38 @@ test('room switching is local and selects only visible area players without remo
   assert.deepEqual(await p.evaluate(()=>calls),['native'],'choosing a name must not browse or play');
   await mount();
   assert.equal(await profile.inputValue(),'melanie');
+  await p.evaluate(()=>{
+    customElements.define('more-info-media_player',class extends HTMLElement {
+      stateObj={entity_id:'media_player.kitchen_media'};
+      hass=window.hass;
+      addController(c){this.controller=c}
+      removeController(){}
+    });
+    window.info=['home-assistant','ha-more-info-dialog','ha-more-info-info','more-info-content','more-info-media_player'].reduce((parent,tag)=>{
+      const el=document.createElement(tag);el.attachShadow({mode:'open'});(parent.shadowRoot||parent).append(el);return el;
+    },document.body);
+    info.addEventListener('context-request',e=>{
+      if(e.context!=='states'||!e.subscribe)return;
+      window.updateSpeaker=e.callback;
+      e.callback(hass.states,()=>{delete window.updateSpeaker});
+    });
+    hass.states['input_select.kitchen_target'].attributes={options:['Tablet','Echo Show']};
+    window.dispatchEvent(new CustomEvent('hass-more-info',{detail:{entityId:info.stateObj.entity_id}}));
+  });
+  const info=p.locator('more-info-media_player'),speaker=info.getByLabel('Speaker',{exact:true});
+  await speaker.waitFor();
+  assert.deepEqual(await info.locator('label span').allTextContents(),['Tablet','Melanie']);
+  const boxes=()=>info.locator('label').evaluateAll(labels=>labels.map(l=>l.getBoundingClientRect().top));
+  const [a,b]=await boxes();assert.equal(a,b);
+  await info.evaluate(el=>el.style.cssText='display:block;width:155px');
+  const [c,d]=await boxes();assert.ok(d>c);
+  await speaker.selectOption('Echo Show');
+  assert.deepEqual(await p.evaluate(()=>calls.splice(0)),[{type:'call_service',domain:'input_select',service:'select_option',target:{entity_id:'input_select.kitchen_target'},service_data:{option:'Echo Show'}}]);
+  await p.evaluate(()=>{hass.states['input_select.kitchen_target'].state='Echo Show';updateSpeaker(hass.states)});
+  assert.equal(await info.locator('.wall-target span').textContent(),'Echo Show');
+  assert.equal(await info.locator('.wall-profile:visible').count(),0);
+  await p.evaluate(()=>{hass.states['input_select.kitchen_target'].state='Tablet';info.controller.hostDisconnected();document.querySelector('home-assistant').remove()});
+  assert.equal(await p.evaluate(()=>typeof window.updateSpeaker),'undefined');
   await browse.tap();
   assert.equal(await p.getByRole('dialog').getByRole('combobox').count(),0);
   await p.locator('dialog-media-player-browse').getByText('melanie mix').tap();

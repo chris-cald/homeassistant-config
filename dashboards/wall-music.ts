@@ -5,7 +5,7 @@ type RoomHass = {
   areas:Record<string,{name:string;area_id:string;icon?:string|null}>;
   devices:Record<string,{area_id?:string}>;
   entities:Record<string,{hidden?:boolean;area_id?:string;device_id?:string;platform:string}>;
-  states:Record<string,{state:string;attributes?:{active_child?:string; entity_id?:string[]; supported_color_modes?:string[]; source_list?:string[]}}>;
+  states:Record<string,{state:string;attributes?:{active_child?:string; entity_id?:string[]; supported_color_modes?:string[]; source_list?:string[]; options?:string[]}}>;
   callWS(request:object):Promise<{platform?:string;config_entry_id?:string;response?:Record<string,MusicItem[]>}>;
 };
 type NativeCard = HTMLElement & {hass:RoomHass};
@@ -45,23 +45,29 @@ const profiles = new Map([['chris','Chris'],['melanie','Melanie']]);
 let profile = '';
 try { profile = localStorage.getItem(profileKey) || ''; } catch { /* Session only. */ }
 
+function picker(root:ShadowRoot, name:string, icon:string) {
+  root.innerHTML = `<style>
+    :host {display:inline-flex;vertical-align:middle;align-self:flex-start;max-width:100%} :host([hidden]) {display:none}
+    label {display:flex;position:relative;align-items:center;gap:3px;min-height:44px;border-radius:20px;padding:0 6px;font-size:13px}
+    :host(:not([compact])) label {background:var(--secondary-background-color);padding:0 14px;font-size:15px;gap:6px}
+    select {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px}
+    label:focus-within {outline:2px solid currentColor}
+  </style><label><ha-icon></ha-icon><span></span><select></select></label>`;
+  root.querySelector('ha-icon')!.setAttribute('icon',icon);
+  const select=root.querySelector('select')!;
+  select.setAttribute('aria-label',name);
+  return select;
+}
+
 class WallProfile extends HTMLElement {
   private root = this.attachShadow({mode:'open'});
-  private select = document.createElement('select');
+  private select = picker(this.root,'Music profile','mdi:account-music-outline');
   private hostCard?:Element;
   private dialog?:MediaDialog;
   private current!:RoomHass;
   constructor() {
     super();
     this.className = 'wall-profile';
-    this.root.innerHTML = `<style>
-      :host {display:inline-flex;vertical-align:middle;align-self:flex-start} :host([hidden]) {display:none}
-      label {display:flex;position:relative;align-items:center;gap:3px;min-height:44px;border-radius:20px;padding:0 6px;font-size:13px}
-      :host(:not([compact])) label {background:var(--secondary-background-color);padding:0 14px;font-size:15px}
-      select {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px}
-      label:focus-within {outline:2px solid currentColor}
-    </style><label><ha-icon icon="mdi:account-music-outline"></ha-icon><span></span></label>`;
-    this.select.setAttribute('aria-label','Music profile');
     this.select.add(new Option('Default',''));
     for (const [user,name] of profiles) this.select.add(new Option(name,user));
     this.select.onchange=()=>{
@@ -69,7 +75,6 @@ class WallProfile extends HTMLElement {
       try {localStorage.setItem(profileKey,profile)} catch { /* Session only. */ }
       window.dispatchEvent(new Event(profileKey));
     };
-    this.root.querySelector('label')!.append(this.select);
     this.addEventListener('click',e=>e.stopPropagation());
   }
   set hass(hass:RoomHass) {
@@ -81,7 +86,7 @@ class WallProfile extends HTMLElement {
   private label = () => {
     const name = profiles.get(profile) || 'Profile';
     this.select.value = profiles.has(profile) ? profile : '';
-    this.root.querySelector('span')!.textContent=this.hasAttribute('compact') ? name : `Personal music · ${name}`;
+    this.root.querySelector('span')!.textContent=name;
     this.dialog?.closeDialog();
   };
   connectedCallback() {
@@ -362,7 +367,6 @@ window.addEventListener('hass-more-info',async event=>{
   const match = /^media_player\.(kitchen|family_room|game_room)_media$/.exec(id);
   if (!match || !/^\/wall-(?:panel|lab)(?:\/home)?\/?$/.test(location.pathname)) return;
   const target = `input_select.${match[1]}_target`;
-  const helpers = await window.loadCardHelpers();
   await customElements.whenDefined('more-info-media_player');
   for (let frame=0;frame<60;frame++) {
     await new Promise(requestAnimationFrame);
@@ -370,27 +374,58 @@ window.addEventListener('hass-more-info',async event=>{
       ?.shadowRoot?.querySelector('ha-more-info-info')?.shadowRoot?.querySelector('more-info-content')
       ?.shadowRoot?.querySelector<PlayerInfo>('more-info-media_player');
     if (!info?.shadowRoot || info.stateObj?.entity_id!==id) continue;
-    if (!info.addController || info.shadowRoot.querySelector('.wall-target,.wall-profile')) return;
-    const tile = info.hass.states[target] && helpers.createCardElement({type:'tile',entity:target,name:'Speaker',icon:'mdi:speaker-multiple',
-      hide_state:true,features_position:'inline',features:[{type:'select-options'}]});
+    if (!info.addController || info.shadowRoot.querySelector('.wall-pickers')) return;
+    const row=document.createElement('div');
+    row.className='wall-pickers';
+    row.style.cssText='display:flex;flex-wrap:wrap;gap:8px';
+    const speaker=document.createElement('span');
+    speaker.className='wall-target';
+    const root=speaker.attachShadow({mode:'open'});
+    const select=picker(root,'Speaker','mdi:speaker-multiple');
+    let options:string[]|undefined;
+    select.onchange=async()=>{
+      select.disabled=true;
+      try {
+        await info.hass.callWS({type:'call_service',domain:'input_select',service:'select_option',target:{entity_id:target},service_data:{option:select.value}});
+      } catch {
+        select.value=info.hass.states[target]?.state ?? '';
+        info.dispatchEvent(new CustomEvent('hass-notification',{bubbles:true,composed:true,detail:{message:'Could not change speaker.'}}));
+      } finally {select.disabled=false;}
+    };
     const music=match[1]==='kitchen' ? new WallProfile() : undefined;
-    if (!tile && !music) return;
+    row.append(speaker);
+    if (music) row.append(music);
     const style = document.createElement('style');
     style.textContent = `:host .cover-container {height:clamp(100px,100dvh - 640px,240px)}
       .cover-container .cover-image {width:auto;height:100%;aspect-ratio:1}`;
-    info.shadowRoot.append(style);
-    if (tile) {tile.className='wall-target';info.shadowRoot.append(tile);}
-    if (music) info.shadowRoot.append(music);
+    info.shadowRoot.append(style,row);
+    // More Info doesn't re-render when only the room's input_select changes.
+    let unsubscribe:(()=>void)|undefined;
+    const update=(states:RoomHass['states'],stop?:()=>void)=>{
+      if (stop) unsubscribe=stop;
+      const state=states[target];
+      if (options!==state?.attributes?.options) {
+        options=state?.attributes?.options;
+        select.replaceChildren(...(options ?? []).map(value=>new Option(value,value)));
+      }
+      speaker.hidden=!options?.includes(state?.state);
+      if (!speaker.hidden && select.value!==state.state) select.value=state.state;
+      const label=root.querySelector('span')!;
+      if (state && label.textContent!==state.state) label.textContent=state.state;
+      if (music) music.hass={...info.hass,states};
+    };
     const controller = {
       hostUpdated() {
         if (info.stateObj?.entity_id!==id) return controller.hostDisconnected();
-        if (tile) tile.hass = info.hass;
-        if (music) music.hass=info.hass;
+        if (!unsubscribe) update(info.hass.states);
       },
-      hostDisconnected() { info.removeController(controller);tile?.remove();music?.remove();style.remove(); }
+      hostDisconnected() { unsubscribe?.();info.removeController(controller);row.remove();style.remove(); }
     };
     info.addController(controller);
     controller.hostUpdated();
+    row.dispatchEvent(Object.assign(new Event('context-request',{bubbles:true,composed:true}),{
+      context:'states',contextTarget:row,subscribe:true,callback:update
+    }));
     return;
   }
 },true);
