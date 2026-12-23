@@ -4,6 +4,9 @@ title: Wall Panel
 kiosk_mode:
   non_admin_settings:
     hide_header: true
+  user_settings:
+    - users: [Argyle]
+      hide_dialog_header_history: true
 views:
   - title: Home
     path: home
@@ -98,7 +101,16 @@ views:
             weather_entity: weather.exterior_pirate_weather
             show_past_events: true
             show_empty_days: true
+            list:
+              card_max_height: 58dvh
+              event_font_size: 17px
+              time_font_size: 15px
+              location_font_size: 14px
+              day_spacing: 14px
             column:
+              min_day_width: 180
+              min_days_to_show: 3
+              min_days_fallback: list
               card_height: 58dvh
               day_font_size: 28px
               weekday_font_size: 16px
@@ -139,7 +151,7 @@ views:
             hide_header: true
             full_height: true
             smart_contrast: true
-            grid_options: {columns: full, rows: 5}
+            grid_options: {columns: full, rows: auto}
             card_mod: *paper
 
   - title: Lights

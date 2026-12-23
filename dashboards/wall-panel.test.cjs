@@ -6,15 +6,17 @@ const { tmpdir } = require('node:os');
 const { chromium } = require('playwright');
 
 const test = require('node:test');
-const views = JSON.parse(execFileSync('ruby', ['-ryaml', '-rjson', '-e',
+const {views,kiosk_mode} = JSON.parse(execFileSync('ruby', ['-ryaml', '-rjson', '-e',
   'puts YAML.safe_load(File.read(ARGV[0]), aliases: true).to_json',
-  'dashboards/wall-panel.yaml'])).views;
+  'dashboards/wall-panel.yaml']));
 const [home] = views;
 const find = type => home.sections.flatMap(s => s.cards).find(c => c.type === type);
 
 test('Home keeps one agenda, board and weather layout for every room', () => {
   assert.equal(home.path, 'home');
   assert.equal(home.type, 'sections');
+  assert.deepEqual(kiosk_mode.user_settings,[{users:['Argyle'],hide_dialog_header_history:true}]);
+  assert.equal(find('custom:whiteboard-canvas-card').grid_options.rows,'auto');
   assert.deepEqual(views.filter(v=>!v.subview).map(v=>v.path),['home']);
   assert.equal(find('custom:whiteboard-canvas-card').sync_channel, 'canvas_studio');
   assert.equal(find('custom:whiteboard-canvas-card').enable_sync, true);
@@ -71,6 +73,7 @@ test('room switching is local and selects only visible area players without remo
         const el=document.createElement('test-'+config.type);
         el.config=config;
         el.textContent=config.heading || config.entity;
+        if(config.type==='media-control')el.attachShadow({mode:'open'}).innerHTML='<div class="top-info"><div><button class="more-info"></button></div></div>';
         el.onclick=()=>el.dispatchEvent(new CustomEvent('ll-custom',{bubbles:true,composed:true,detail:config.tap_action}));
         return el;
       }});
@@ -89,6 +92,13 @@ test('room switching is local and selects only visible area players without remo
       window.hass={entities,devices:{speaker:{area_id:'l'}},states:Object.fromEntries(Object.keys(entities).map(k=>[k,{state:'idle'}])),
         areas:{k:{name:'Kitchen',area_id:'k',icon:'mdi:stove'},f:{name:'Family Room',area_id:'f'},
           l:{name:'Living Room',area_id:'l'},d:{name:'Dining Room',area_id:'d'},u:{name:'Upstairs Hall',area_id:'u',icon:'mdi:stairs-up'}}};
+      hass.states['input_select.kitchen_target']={state:'Tablet'};
+      window.calls=[];
+      hass.callWS=async req=>{
+        calls.push(req);
+        if(req.type==='config/entity_registry/get')return {platform:'music_assistant',config_entry_id:'test'};
+        if(req.service==='get_library')return {response:{items:[{name:req.service_data.username+' mix',uri:'library://playlist/1',media_type:'playlist'}]}};
+      };
       for(const cfg of configs){const card=document.createElement('wall-room');card.setConfig(cfg);card.hass=hass;document.body.append(card)}
     },configs);
   }
@@ -102,6 +112,21 @@ test('room switching is local and selects only visible area players without remo
     assert.equal(await heading.textContent(),name);
   };
   assert.equal(await media.textContent(),'media_player.kitchen_media');
+  const profile=p.getByLabel('Music profile',{exact:true});
+  await media.locator('.wall-profile').tap();
+  await profile.selectOption('melanie');
+  await p.getByText('melanie mix').waitFor();
+  assert.ok(!(await p.evaluate(()=>calls.some(c=>c.service==='play_media'))));
+  await p.keyboard.press('Escape');
+  await mount();
+  await media.locator('.wall-profile').tap();
+  assert.equal(await profile.inputValue(),'melanie');
+  await p.getByText('melanie mix').tap();
+  const play=await p.evaluate(()=>calls.find(c=>c.service==='play_media'));
+  assert.equal(play.target.entity_id,'media_player.kitchen_kitchen_panel_media_player_2');
+  assert.equal(play.service_data.username,'melanie');
+  await p.evaluate(()=>{hass.states['input_select.kitchen_target']={state:'Echo Show'};for(const card of document.querySelectorAll('wall-room'))card.hass=hass});
+  assert.equal(await p.locator('.wall-profile:visible').count(),0);
   const icon=()=>heading.evaluate(e=>e.config.icon);
   assert.equal(await icon(),'mdi:stove');
   await p.evaluate(()=>{
@@ -112,6 +137,7 @@ test('room switching is local and selects only visible area players without remo
   await switchTo('Family Room');
   assert.equal(await icon(),'mdi:home-outline');
   assert.equal(await media.textContent(),'media_player.family_room_media');
+  assert.equal(await p.locator('.wall-profile').count(),0);
   const [light,climate,camera]=await heading.evaluate(e=>e.config.badges);
   assert.equal(light.entity,'light.family_room_group');assert.equal(light.tap_action.action,'toggle');assert.equal(light.hold_action.action,'more-info');
   assert.equal(climate.entity,'climate.downstairs_2');assert.equal(camera.tap_action.wall_cameras,true);

@@ -95,6 +95,14 @@ require('node:test')('Family agenda filters individual shared events, not calend
   await bar.getByText('Next in 1h',{exact:true}).waitFor();
   assert.equal(await bar.evaluate(el => el.scrollWidth <= el.clientWidth && el.offsetHeight === 48),true);
   assert.equal((await page.locator('ha-card').boundingBox()).height,440);
+  const positions=()=>page.locator('[id^="calendar-card-day-"]').evaluateAll(days=>days.map(d=>d.getBoundingClientRect().x));
+  assert.equal(new Set(await positions()).size,3);
+  await page.locator('main').evaluate(e=>e.style.width='345px');
+  await page.locator('ha-card:not(.column-view)').waitFor();
+  assert.equal(new Set(await positions()).size,1);
+  assert.ok(await bar.evaluate(e=>e.scrollWidth<=e.clientWidth));
+  await page.locator('main').evaluate(e=>e.style.width='810px');
+  await rows.first().waitFor();
   const reminder = text => page.locator('.todo-row').getByText(text,{exact:true}).first();
   if (process.env.TODOS_JS) await reminder('Pack lunch').waitFor();
   const pickups = scope => scope.locator('.wall-pickup').evaluateAll(icons => icons.map(el =>

@@ -5,7 +5,8 @@ type RoomHass = {
   areas:Record<string,{name:string;area_id:string;icon?:string|null}>;
   devices:Record<string,{area_id?:string}>;
   entities:Record<string,{hidden?:boolean;area_id?:string;device_id?:string;platform:string}>;
-  states:Record<string,{state:string}>;
+  states:Record<string,{state:string;attributes?:{active_child?:string}}>;
+  callWS(request:object):Promise<{platform?:string;config_entry_id?:string;response?:Record<string,MusicItem[]>}>;
 };
 type NativeCard = HTMLElement & {hass:RoomHass};
 interface Window { loadCardHelpers():Promise<{createCardElement(config:object):NativeCard}> }
@@ -31,12 +32,131 @@ function roomPlayers(hass:RoomHass) {
   return controllers.concat(others);
 }
 
+// HA Browse has no username parameter. Keep it native; only this picker uses MA profiles.
+type MusicItem = {name:string;uri:string;media_type:string;artists?:{name:string}[]};
+const tablet = 'media_player.kitchen_kitchen_panel_media_player_2';
+const profileKey = 'wall-panel.kitchen.profile';
+const profiles = new Map([['chris','Chris'],['melanie','Melanie']]);
+let profile = '';
+try { profile = localStorage.getItem(profileKey) || ''; } catch { /* Session only. */ }
+
+class WallProfile extends HTMLElement {
+  private root = this.attachShadow({mode:'open'});
+  private button = document.createElement('button');
+  private current!:RoomHass;
+  constructor() {
+    super();
+    this.className = 'wall-profile';
+    this.root.innerHTML = `<style>
+      :host {display:inline-flex;vertical-align:middle;align-self:flex-start} :host([hidden]) {display:none}
+      :host([compact]) {margin-block:-10px;margin-inline-end:36px}
+      :host(:not([compact])) > button {background:var(--secondary-background-color);padding:0 14px;font-size:15px}
+      button,input,select {font:inherit;color:inherit;border:0;border-radius:20px;min-height:44px;padding:0 12px;background:var(--secondary-background-color,#eee)}
+      button,select {cursor:pointer} :host > button {display:flex;align-items:center;gap:3px;padding:0 6px;background:none;font-size:13px}
+      dialog {color:var(--primary-text-color);background:var(--card-background-color,white);border:0;border-radius:20px;padding:16px;width:min(520px,85vw)}
+      dialog::backdrop {background:#0006} header,form,nav {display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+      header {justify-content:space-between} input {min-width:0;flex:1;font-size:16px} nav button {flex:1;padding:0 6px}
+      button[aria-pressed=true] {background:#387264;color:white}
+      section {max-height:48dvh;overflow:auto;overscroll-behavior:contain}
+      section button {width:100%;padding:12px;text-align:left;background:none;overflow-wrap:anywhere}
+      section button:nth-child(odd) {background:var(--secondary-background-color,#eee)}
+    </style>`;
+    this.button.setAttribute('aria-haspopup','dialog');
+    this.button.onclick = () => this.open();
+    this.root.append(this.button);
+    this.addEventListener('click',e=>e.stopPropagation());
+  }
+  set hass(hass:RoomHass) {
+    this.current = hass;
+    const target = hass.states['input_select.kitchen_target']?.state;
+    this.hidden = target ? target!=='Tablet' : hass.states['media_player.kitchen_media']?.attributes?.active_child!==tablet;
+    if (this.hidden) this.root.querySelector('dialog')?.close();
+  }
+  private label = () => {
+    const name = profiles.get(profile) || 'Profile';
+    this.button.innerHTML = '<ha-icon icon="mdi:account-music-outline"></ha-icon>';
+    this.button.append(this.hasAttribute('compact') ? name : `Personal music · ${name}`);
+    this.button.setAttribute('aria-label',`Personal music: ${name}`);
+  };
+  connectedCallback() { this.label(); window.addEventListener(profileKey,this.label); }
+  disconnectedCallback() { window.removeEventListener(profileKey,this.label); this.root.querySelector('dialog')?.close(); }
+  private open() {
+    const dialog = document.createElement('dialog');
+    dialog.setAttribute('aria-label','Personal music');
+    dialog.innerHTML = `<header><strong>Tablet Speaker</strong><select aria-label="Music profile"><option disabled value="">Profile</option></select><button>Done</button></header>
+      <form><input type="search" aria-label="Search music" placeholder="Songs, artists, albums…" required><button>Search</button></form>
+      <nav></nav><output></output><section></section>`;
+    const select = dialog.querySelector('select')!, input = dialog.querySelector('input')!;
+    const status = dialog.querySelector('output')!, list = dialog.querySelector('section')!, nav = dialog.querySelector('nav')!;
+    for (const [user,name] of profiles) select.add(new Option(name,user));
+    select.value = profiles.has(profile) ? profile : '';
+    dialog.querySelector('button')!.onclick = () => dialog.close();
+    let idle:number, request=0;
+    const reset = () => { clearTimeout(idle); idle=window.setTimeout(()=>dialog.close(),120000); };
+    dialog.onpointerdown = dialog.onkeydown = list.onscroll = reset;
+    dialog.onclose = () => {clearTimeout(idle);dialog.remove()};
+    const load = async (category:string,offset=0) => {
+      if (select.disabled) return;
+      const username=select.value, seq=++request;
+      list.replaceChildren();
+      if (!username) { status.textContent='Choose a profile to browse.';return; }
+      if (category) input.value='';
+      const name=input.value.trim();
+      for (const b of nav.querySelectorAll('button')) b.setAttribute('aria-pressed',String(b.value===category));
+      status.textContent='Loading…';
+      try {
+        const {config_entry_id,platform}=await this.current.callWS({type:'config/entity_registry/get',entity_id:tablet});
+        if (seq!==request || !dialog.open) return;
+        if (!config_entry_id || platform!=='music_assistant') throw Error('Missing tablet');
+        const types=['track','album','artist','playlist','radio'];
+        const params=category ? {media_type:category,offset,limit:40,order_by:'name'} : {media_type:types,name,limit:8};
+        const {response}=await this.current.callWS({type:'call_service',domain:'music_assistant',return_response:true,
+          service:category?'get_library':'search',service_data:{config_entry_id,username,...params}});
+        if (seq!==request || !dialog.open) return;
+        if (!response) throw Error('No response');
+        const items=category ? response.items : types.flatMap(t=>response[t==='radio'?t:t+'s'] ?? []);
+        status.textContent=items.length?'':'No results.';
+        const row=(title:string,action:()=>void)=>{
+          const b=document.createElement('button');b.textContent=title;b.onclick=action;list.append(b);
+        };
+        for (const item of items) row([item.name,item.artists?.map(a=>a.name).join(', ')].filter(Boolean).join(' · '),async()=>{
+          if (!dialog.open || select.disabled || this.hidden || seq!==request) return;
+          select.disabled=true;
+          status.textContent='Starting on Tablet Speaker…';
+          try {
+            await this.current.callWS({type:'call_service',domain:'music_assistant',service:'play_media',target:{entity_id:tablet},
+              service_data:{username,media_id:item.uri,media_type:item.media_type,enqueue:'replace'}});
+            dialog.close();
+          } catch {status.textContent='Playback failed. Check the tablet and this account’s stream limit.';}
+          finally {select.disabled=false;}
+        });
+        if (offset) row('Previous',()=>load(category,offset-40));
+        if (category && items.length===40) row('Next',()=>load(category,offset+40));
+      } catch {if (seq===request) status.textContent='Music unavailable for this profile. Tap a category to retry.';}
+    };
+    for (const [type,title] of Object.entries({playlist:'Playlists',album:'Albums',track:'Songs',radio:'Radio'})) {
+      const b=document.createElement('button'); b.value=type;b.textContent=title;b.onclick=()=>load(type);nav.append(b);
+    }
+    dialog.querySelector('form')!.onsubmit=e=>{e.preventDefault();void load('')};
+    select.onchange=()=>{
+      profile=select.value;
+      try {localStorage.setItem(profileKey,profile)} catch { /* Session only. */ }
+      window.dispatchEvent(new Event(profileKey));
+      void load('playlist');
+    };
+    this.root.append(dialog);
+    dialog.showModal();reset();void load('playlist');
+  }
+}
+customElements.define('wall-profile',WallProfile);
+
 class WallRoom extends HTMLElement {
   private config!:RoomConfig;
   private current?:RoomHass;
   private card?:NativeCard;
   private key?:string;
   private players:string[] = [];
+  private profile?:WallProfile;
   private helpers?:Awaited<ReturnType<Window['loadCardHelpers']>>;
 
   setConfig(config:RoomConfig) {
@@ -80,7 +200,12 @@ class WallRoom extends HTMLElement {
     const cfg = this.config, hass = this.current;
     if (!cfg || !hass || !this.helpers) return;
     const key = cfg.media ? this.players.find(id=>hass.states[id]) : selected;
-    if (key===this.key && this.card) { this.card.hass = hass; return; }
+    if (key===this.key && this.card) {
+      this.card.hass = hass;
+      if (this.profile) this.profile.hass=hass;
+      return;
+    }
+    this.profile=undefined;
     this.key = key;
     this.hidden = !key;
     if (!key) {
@@ -104,6 +229,28 @@ class WallRoom extends HTMLElement {
     }
     this.card.hass = hass;
     this.replaceChildren(this.card);
+    if (key==='media_player.kitchen_media') {
+      const card=this.card;
+      const addProfile=()=>{
+        if (this.card!==card) return;
+        const more=card.shadowRoot?.querySelector('.top-info .more-info');
+        if (!more) return;
+        this.profile ??= new WallProfile();
+        this.profile.hass=this.current!;
+        if (!this.profile.isConnected) {
+          this.profile.setAttribute('compact','');
+          more.before(this.profile);
+        }
+      };
+      // HA can return the element before its lazy module registers the class.
+      const connect=()=>{
+        if (this.card!==card) return;
+        (card as NativeCard & {addController?(c:object):void}).addController?.({hostUpdated:addProfile});
+        addProfile();
+      };
+      if (card.shadowRoot) connect();
+      else void customElements.whenDefined(card.localName).then(connect);
+    }
   }
   private selectRoom(name:string) {
     selected = name;
@@ -139,7 +286,7 @@ class WallRoom extends HTMLElement {
 }
 customElements.define('wall-room',WallRoom);
 
-// Only add the native target selector. Leave both HA Browse buttons untouched.
+// Leave both HA Browse buttons and the native receiver inputs untouched.
 type PlayerInfo = HTMLElement & {stateObj?:{entity_id:string}; hass:RoomHass;
   addController(controller:object):void; removeController(controller:object):void};
 window.addEventListener('hass-more-info',async event=>{
@@ -155,23 +302,27 @@ window.addEventListener('hass-more-info',async event=>{
       ?.shadowRoot?.querySelector('ha-more-info-info')?.shadowRoot?.querySelector('more-info-content')
       ?.shadowRoot?.querySelector<PlayerInfo>('more-info-media_player');
     if (!info?.shadowRoot || info.stateObj?.entity_id!==id) continue;
-    if (!info.addController || !info.hass.states[target] || info.shadowRoot.querySelector('.wall-target')) return;
-    const tile = helpers.createCardElement({type:'tile',entity:target,name:'Speaker',icon:'mdi:speaker-multiple',
+    if (!info.addController || info.shadowRoot.querySelector('.wall-target,.wall-profile')) return;
+    const tile = info.hass.states[target] && helpers.createCardElement({type:'tile',entity:target,name:'Speaker',icon:'mdi:speaker-multiple',
       hide_state:true,features_position:'inline',features:[{type:'select-options'}]});
-    tile.className='wall-target';
-    tile.hass = info.hass;
+    const music=match[1]==='kitchen' ? new WallProfile() : undefined;
+    if (!tile && !music) return;
     const style = document.createElement('style');
     style.textContent = `:host .cover-container {height:clamp(100px,100dvh - 640px,240px)}
       .cover-container .cover-image {width:auto;height:100%;aspect-ratio:1}`;
-    info.shadowRoot.append(style,tile);
+    info.shadowRoot.append(style);
+    if (tile) {tile.className='wall-target';info.shadowRoot.append(tile);}
+    if (music) info.shadowRoot.append(music);
     const controller = {
       hostUpdated() {
         if (info.stateObj?.entity_id!==id) return controller.hostDisconnected();
-        tile.hass = info.hass;
+        if (tile) tile.hass = info.hass;
+        if (music) music.hass=info.hass;
       },
-      hostDisconnected() { info.removeController(controller);tile.remove();style.remove(); }
+      hostDisconnected() { info.removeController(controller);tile?.remove();music?.remove();style.remove(); }
     };
     info.addController(controller);
+    controller.hostUpdated();
     return;
   }
 },true);

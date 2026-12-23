@@ -68,14 +68,39 @@ function needsCar(location: string, home: Place | undefined, zones: Map<string,P
   return a > Math.sin(0.25/(2*3959))**2; // Haversine, 0.25 miles from zone.home.
 }
 
+// HA wraps a two-span agenda below the clock when only two columns fit.
+// Size the existing sections instead of mounting a second calendar on rotation.
+function homeGrid(card: Agenda) {
+  for (let root=card.getRootNode();root instanceof ShadowRoot;root=root.host.getRootNode()) {
+    if (root.host.localName!=='hui-sections-view') continue;
+    const style=document.createElement('style');
+    style.textContent=`
+      :host {--ha-view-sections-row-gap:12px;--ha-view-sections-column-gap:16px}
+      .wrapper {container-type:inline-size}
+      @container (min-width:620px) {
+        .wrapper .content {grid-template-columns:repeat(2,minmax(0,1fr))}
+        .content > .section {grid-column:span 1}
+        .content > .section:last-child {grid-column:1/-1}
+      }
+      @media (orientation:landscape) {
+        @container (min-width:920px) {
+          .wrapper .content {grid-template-columns:minmax(310px,1fr) minmax(0,2fr)}
+        }
+      }`;
+    root.append(style);
+    return style;
+  }
+}
+
 function filters(card: Agenda, visible: () => Entry[]) {
+  const grid = homeGrid(card);
   const selected = new Set<string>();
   const bar = document.createElement('div');
   bar.className = 'wall-filters';
   bar.setAttribute('role','group');
   bar.setAttribute('aria-label','Filter events by name mentions, not confirmed attendees');
   bar.innerHTML = `<style>
-    .wall-filters {display:flex;align-items:center;gap:4px;position:relative;z-index:1;flex:none;
+    .wall-filters {display:flex;flex-wrap:wrap;align-items:center;gap:4px;position:relative;z-index:1;flex:none;
       overflow-x:auto;white-space:nowrap;padding:2px;font:500 14px/1.2 sans-serif}
     .wall-filters button {flex:none;min-width:44px;height:44px;padding:0 10px;cursor:pointer;
       border-radius:22px;border:1px solid var(--divider-color,#999);background:none;color:inherit;font:inherit}
@@ -161,6 +186,7 @@ function filters(card: Agenda, visible: () => Entry[]) {
     clearTimeout(idle);
     window.removeEventListener('pointerdown',activity,true);
     window.removeEventListener('keydown',activity,true);
+    grid?.remove();
     bar.remove();
     Reflect.deleteProperty(card,'Ih');
     if (card.isConnected && selected.size) card.requestUpdate();
