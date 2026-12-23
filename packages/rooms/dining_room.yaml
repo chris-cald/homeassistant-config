@@ -3,14 +3,6 @@ dining_room_config:
     customize:
       light.dining_room:
         homebridge_visible: 'true'
-      light.dining_room_group:
-        friendly_name: Dining Room
-        icon: mdi:table-furniture
       light.dining_room_lamps:
         friendly_name: Dining Room Lamps
         icon: mdi:lamp
-  light:
-    - platform: group
-      name: Dining Room Group
-      entities:
-      - light.dining_room_chandelier

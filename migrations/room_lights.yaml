@@ -1,0 +1,34 @@
+# Recovery snapshot only. Settings → Devices & services → Helpers is authoritative.
+# Light groups: any member on, hide members off. Keep the entity IDs below.
+light.kitchen_group:
+  area: Kitchen
+  icon: mdi:food
+  members: [light.kitchen_chandelier, light.kitchen_recessed, light.kitchen_task_lights, light.kitchen_island_pendants]
+light.family_room_group:
+  area: Family Room
+  icon: mdi:lightbulb-group
+  members: [light.family_room_chandelier, light.family_room_sconces]
+light.dining_room_group:
+  area: Dining Room
+  icon: mdi:table-furniture
+  members: [light.dining_room_chandelier, light.dining_room_lamps]
+light.living_room_group:
+  area: Living Room
+  icon: mdi:sofa
+  members: [light.living_room_chandelier]
+light.sun_room_group:
+  area: Sun Room
+  icon: mdi:window-open-variant
+  members: [light.sun_room_ceiling_lights]
+light.game_room_group:
+  area: Game Room
+  icon: mdi:microsoft-xbox-controller
+  members: [light.game_room_chandelier]
+light.foyer_group:
+  area: Foyer
+  icon: mdi:stairs-box
+  members: [light.foyer_chandelier, light.foyer_sconces]
+light.master_bedroom_group:
+  area: Master Bedroom
+  icon: mdi:bed-king
+  members: [light.master_bedroom_table_lamp, light.master_bedroom_fan]

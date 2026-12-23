@@ -3,14 +3,3 @@ game_room_config:
     customize:
       binary_sensor.game_room_occupancy:
         friendly_name: Game Room
-      light.game_room_group:
-        friendly_name: Game Room
-        icon: mdi:microsoft-xbox-controller
-  light:
-#    - platform: switch
-#      name: Game Room Chandelier
-#      entity_id: switch.game_room_chandelier
-    - platform: group
-      name: Game Room Group
-      entities:
-      - light.game_room_chandelier

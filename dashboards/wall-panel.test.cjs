@@ -38,6 +38,21 @@ test('Home keeps one agenda, board and weather layout for every room', () => {
   assert.equal(calendar.hold_action.action, 'add-event');
 });
 
+test('room badges target UI light groups without competing YAML definitions', () => {
+  const rooms=find('custom:wall-room').rooms;
+  assert.equal(rooms['Dining Room'].light,'light.dining_room_group');
+  const groups=JSON.parse(execFileSync('ruby',['-ryaml','-rjson','-e',`
+    groups=YAML.safe_load(File.read('migrations/room_lights.yaml'))
+    groups.each_key do |id|
+      room=id.delete_prefix('light.').delete_suffix('_group')
+      pkg=YAML.safe_load(File.read("packages/rooms/#{room}.yaml")).values.first
+      abort id if pkg.dig('homeassistant','customize',id) || Array(pkg['light']).any? { |l| %w[group template].include?(l['platform']) }
+    end
+    puts groups.to_json`]));
+  assert.deepEqual(Object.values(rooms).map(r=>r.light).sort(),[...Object.keys(groups),'light.second_floor_landing_group'].sort());
+  assert.deepEqual(groups['light.dining_room_group'].members,['light.dining_room_chandelier','light.dining_room_lamps']);
+});
+
 test('room switching is local and selects only visible area players without remounting the dashboard', async t => {
   const dir = mkdtempSync(tmpdir()+'/wall-room-');
   t.after(() => rmSync(dir,{recursive:true,force:true}));
@@ -113,7 +128,7 @@ test('room switching is local and selects only visible area players without remo
   await mount();assert.equal(await media.textContent(),'media_player.echo');
   await p.evaluate(()=>{for(const card of document.querySelectorAll('wall-room'))card.hass={...hass,entities:{...hass.entities,'media_player.echo':{device_id:'speaker',hidden:true}}}});
   assert.equal(await media.count(),0);
-  await switchTo('Landing');assert.equal(await heading.evaluate(e=>e.config.badges[1].entity),'climate.upstairs');
+  await switchTo('Upstairs Hall');assert.equal(await heading.evaluate(e=>e.config.badges[1].entity),'climate.upstairs');
   assert.equal(await icon(),'mdi:stairs-up');
   await switchTo('Master Bedroom');assert.equal(await heading.evaluate(e=>e.config.badges[1].entity),'climate.master_suite');
 });

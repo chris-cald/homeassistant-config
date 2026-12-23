@@ -21,12 +21,12 @@ views:
             rooms:
               Kitchen: {light: light.kitchen_group}
               Family Room: {light: light.family_room_group}
-              Dining Room: {light: light.dining_room_lamps}
+              Dining Room: {light: light.dining_room_group}
               Living Room: {light: light.living_room_group}
               Sun Room: {light: light.sun_room_group}
               Game Room: {light: light.game_room_group}
               Foyer: {light: light.foyer_group}
-              Landing: {area: Upstairs Hall, light: light.second_floor_landing_group_2, climate: climate.upstairs}
+              Upstairs Hall: {area: Upstairs Hall, light: light.second_floor_landing_group, climate: climate.upstairs}
               Master Bedroom: {light: light.master_bedroom_group, climate: climate.master_suite}
             climate: climate.downstairs_2
             badges:

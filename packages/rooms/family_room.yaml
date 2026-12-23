@@ -7,21 +7,3 @@ family_room_config:
         icon: mdi:television
       media_player.xboxone:
         icon: mdi:microsoft-xbox
-      light.family_room_group:
-        icon: mdi:television
-  light:
-    - platform: template
-      lights:
-        family_room_group:
-          unique_id: family_room_group_lights
-          friendly_name: Family Room
-          turn_on:
-            service: light.turn_on
-            entity_id: 
-            - light.family_room_chandelier
-            - light.family_room_sconces
-          turn_off:
-            service: light.turn_off
-            entity_id: 
-            - light.family_room_chandelier
-            - light.family_room_sconces

@@ -5,17 +5,9 @@ master_bedroom_config:
         floor: second
         area_id: master_bedroom
     customize:
-      light.master_bedroom_group:
-        friendly_name: Master Bedroom
-        icon: mdi:bed-king
       binary_sensor.master_bedroom_occupancy:
         friendly_name: Master Bedroom
   light:
   - platform: switch
     name: Master Bedroom Table Lamp
-    entity_id: switch.master_bedroom_table_lamp  
-  - platform: group
-    name: Master Bedroom Group
-    entities:
-    - light.master_bedroom_table_lamp
-    - light.master_bedroom_fan
+    entity_id: switch.master_bedroom_table_lamp
