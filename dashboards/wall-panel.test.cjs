@@ -72,7 +72,8 @@ test('room switching is local and selects only visible area players without remo
         'media_player.override':{device_id:'speaker',area_id:'d',hidden:true},
       };
       window.hass={entities,devices:{speaker:{area_id:'l'}},states:Object.fromEntries(Object.keys(entities).map(k=>[k,{state:'idle'}])),
-        areas:{k:{name:'Kitchen',area_id:'k'},f:{name:'Family Room',area_id:'f'},l:{name:'Living Room',area_id:'l'},d:{name:'Dining Room',area_id:'d'}}};
+        areas:{k:{name:'Kitchen',area_id:'k',icon:'mdi:stove'},f:{name:'Family Room',area_id:'f'},
+          l:{name:'Living Room',area_id:'l'},d:{name:'Dining Room',area_id:'d'},u:{name:'Upstairs Hall',area_id:'u',icon:'mdi:stairs-up'}}};
       for(const cfg of configs){const card=document.createElement('wall-room');card.setConfig(cfg);card.hass=hass;document.body.append(card)}
     },configs);
   }
@@ -86,7 +87,15 @@ test('room switching is local and selects only visible area players without remo
     assert.equal(await heading.textContent(),name);
   };
   assert.equal(await media.textContent(),'media_player.kitchen_media');
+  const icon=()=>heading.evaluate(e=>e.config.icon);
+  assert.equal(await icon(),'mdi:stove');
+  await p.evaluate(()=>{
+    window.hass={...hass,areas:{...hass.areas,k:{...hass.areas.k,icon:'mdi:fridge'}}};
+    for(const card of document.querySelectorAll('wall-room'))card.hass=hass;
+  });
+  assert.equal(await icon(),'mdi:fridge');
   await switchTo('Family Room');
+  assert.equal(await icon(),'mdi:home-outline');
   assert.equal(await media.textContent(),'media_player.family_room_media');
   const [light,climate,camera]=await heading.evaluate(e=>e.config.badges);
   assert.equal(light.entity,'light.family_room_group');assert.equal(light.tap_action.action,'toggle');assert.equal(light.hold_action.action,'more-info');
@@ -99,11 +108,13 @@ test('room switching is local and selects only visible area players without remo
   await p.evaluate(()=>{for(const card of document.querySelectorAll('wall-room'))card.hass=hass});
   assert.equal(await media.textContent(),'media_player.family_room_media');
   await switchTo('Dining Room');assert.equal(await media.count(),0);
+  await mount();assert.equal(await heading.textContent(),'Dining Room');assert.equal(await media.count(),0);
   await switchTo('Living Room');assert.equal(await media.textContent(),'media_player.echo');
   await mount();assert.equal(await media.textContent(),'media_player.echo');
   await p.evaluate(()=>{for(const card of document.querySelectorAll('wall-room'))card.hass={...hass,entities:{...hass.entities,'media_player.echo':{device_id:'speaker',hidden:true}}}});
   assert.equal(await media.count(),0);
   await switchTo('Landing');assert.equal(await heading.evaluate(e=>e.config.badges[1].entity),'climate.upstairs');
+  assert.equal(await icon(),'mdi:stairs-up');
   await switchTo('Master Bedroom');assert.equal(await heading.evaluate(e=>e.config.badges[1].entity),'climate.master_suite');
 });
 

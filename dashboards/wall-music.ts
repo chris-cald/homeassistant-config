@@ -1,8 +1,8 @@
 // Two small slots in Home. HA owns the cards, controls and media browser.
-type Room = {area?:string; icon:string; light:string; climate?:string};
+type Room = {area?:string; light:string; climate?:string};
 type RoomConfig = {rooms:Record<string,Room>; climate:string; badges:{entity:string}[]; media?:boolean; card_mod?:object};
 type RoomHass = {
-  areas:Record<string,{name:string;area_id:string}>;
+  areas:Record<string,{name:string;area_id:string;icon?:string|null}>;
   devices:Record<string,{area_id?:string}>;
   entities:Record<string,{hidden?:boolean;area_id?:string;device_id?:string;platform:string}>;
   states:Record<string,{state:string}>;
@@ -14,8 +14,12 @@ let selected = 'Kitchen';
 try { selected = localStorage.getItem(roomKey) || selected; } catch { /* Session only. */ }
 let area = selected;
 
+function roomArea(hass:RoomHass) {
+  return Object.values(hass.areas).find(a=>a.name===area);
+}
+
 function roomPlayers(hass:RoomHass) {
-  const id = Object.values(hass.areas).find(a=>a.name===area)?.area_id;
+  const id = roomArea(hass)?.area_id;
   if (!id) return [];
   const controllers:string[] = [], others:string[] = [];
   for (const [key,entry] of Object.entries(hass.entities)) {
@@ -64,6 +68,7 @@ class WallRoom extends HTMLElement {
   set hass(hass:RoomHass) {
     const prev = this.current;
     this.current = hass;
+    if (!this.config?.media && prev?.areas!==hass.areas) this.key = undefined;
     if (!prev || prev.entities!==hass.entities || prev.areas!==hass.areas || prev.devices!==hass.devices) this.refresh();
     else this.renderRoom();
   }
@@ -89,7 +94,8 @@ class WallRoom extends HTMLElement {
       const room = cfg.rooms[key];
       const badges = cfg.badges.map(b=>({...b, entity:b.entity==='$light' ? room.light :
         b.entity==='$climate' ? room.climate ?? cfg.climate : b.entity}));
-      this.card = this.helpers.createCardElement({type:'heading',heading:key,heading_style:'title',icon:room.icon,
+      this.card = this.helpers.createCardElement({type:'heading',heading:key,heading_style:'title',
+        icon:roomArea(hass)?.icon || 'mdi:home-outline',
         badges,tap_action:{action:'fire-dom-event',choose_room:true},
         card_mod:{style:'.content[role="button"] { min-height:44px }'}});
       this.card.addEventListener('ll-custom',event=>{
