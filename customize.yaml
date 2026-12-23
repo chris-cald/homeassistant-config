@@ -1,4 +1,6 @@
-# These state-attribute overrides have no entity settings equivalent.
+# Keep state-attribute overrides that have no entity settings equivalent.
+device_tracker.lemur:
+  hidden: true
 person.chris:
   gps_accuracy: 35
 person.melanie:
