@@ -1,3 +1,11 @@
+# Entity settings would prefix these exact labels with the Ecobee device names.
+binary_sensor.boys_bedroom_occupancy:
+  friendly_name: Boys' Bedroom
+binary_sensor.kids_room_occupancy:
+  friendly_name: Kids' Room
+binary_sensor.upstairs_occupancy:
+  friendly_name: Upstairs Hall
+
 # Keep state-attribute overrides that have no entity settings equivalent.
 device_tracker.lemur:
   hidden: true

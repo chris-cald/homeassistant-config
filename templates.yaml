@@ -2,6 +2,7 @@
     - name: period of the day
       unique_id: period_of_the_day
       default_entity_id: sensor.period_of_the_day
+      availability: "{{ has_value('sun.sun') }}"
       state: >-
         {% if as_timestamp(state_attr('sun.sun', 'next_dusk')) < as_timestamp(state_attr('sun.sun', 'next_setting')) %}
           dusk

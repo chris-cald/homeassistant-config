@@ -37,7 +37,7 @@ The UI owns `light.family_room_group` (Light Group: chandelier and sconces, any 
 
 Use `light.second_floor` instead of the retired template light, and enable the Sun integration's `sensor.sun_solar_elevation` instead of recreating `sensor.solar_angle`. Use the live weather integration for outdoor temperature and `sensor.energy_usage` for power in watts; the old templates used an absent weather entity and an unexplained divisor, respectively. The unused test binary sensor depended on a missing input boolean. Keep `sensor.period_of_the_day` in `templates.yaml` for its dynamic icon, and the wall templates in their packages for their triggers and attributes.
 
-Manage occupancy names in entity settings and photos under People. `customize.yaml` retains the two GPS accuracy overrides and the legacy tracker customization (`device_tracker.lemur` has no registry entry). Edit scenes through the scene editor: the IDs in `scenes.yaml` are stable, and the Family Room and Kitchen scenes target the lights captured in the old scenes rather than the vanished groups.
+Manage photos under People. The Master Suite and Third Floor Bathroom occupancy entities use just their device names in entity settings. `customize.yaml` retains the three other active occupancy labels (entity settings would prepend different device names), the two GPS accuracy overrides, and the legacy tracker customization (`device_tracker.lemur` has no registry entry). Edit scenes through the scene editor: the IDs in `scenes.yaml` are stable, and the Family Room and Kitchen scenes target the lights captured in the old scenes rather than the vanished groups.
 
 ## Wall panel
 
