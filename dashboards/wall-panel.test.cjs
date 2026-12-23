@@ -76,7 +76,11 @@ test('room switching is local and selects only visible area players without remo
         el.config=config;
         el.style.display='block';
         el.textContent=config.heading || config.entity;
-        if(config.type==='media-control')el.attachShadow({mode:'open'}).innerHTML='<div class="top-info"><div><button class="more-info"></button></div></div>';
+        if(config.type==='media-control'){
+          const root=el.attachShadow({mode:'open'});
+          root.innerHTML='<div class="top-info"><div><button class="more-info"></button></div></div><div class="end"><button class="browse-media">Browse</button></div>';
+          root.querySelector('.browse-media').onclick=()=>calls.push('native');
+        }
         el.onclick=()=>el.dispatchEvent(new CustomEvent('ll-custom',{bubbles:true,composed:true,detail:config.tap_action}));
         return el;
       }});
@@ -116,20 +120,33 @@ test('room switching is local and selects only visible area players without remo
   };
   assert.equal(await media.textContent(),'media_player.kitchen_media');
   const profile=p.getByLabel('Music profile',{exact:true});
-  await media.locator('.wall-profile').tap();
+  const browse=media.getByRole('button',{name:'Browse'});
+  await browse.tap();
+  assert.deepEqual(await p.evaluate(()=>calls),['native']);
   await profile.selectOption('melanie');
-  await p.getByText('melanie mix').waitFor();
-  assert.ok(!(await p.evaluate(()=>calls.some(c=>c.service==='play_media'))));
-  await p.keyboard.press('Escape');
+  assert.equal(await media.locator('.end > .wall-profile + .browse-media').count(),1);
+  assert.equal(await p.getByRole('dialog').count(),0);
+  assert.deepEqual(await p.evaluate(()=>calls),['native'],'choosing a name must not browse or play');
   await mount();
-  await media.locator('.wall-profile').tap();
   assert.equal(await profile.inputValue(),'melanie');
+  await browse.tap();
+  assert.equal(await p.getByRole('dialog').getByRole('combobox').count(),0);
   await p.getByText('melanie mix').tap();
+  assert.equal(await p.evaluate(()=>calls.includes('native')),false);
   const play=await p.evaluate(()=>calls.find(c=>c.service==='play_media'));
   assert.equal(play.target.entity_id,'media_player.kitchen_kitchen_panel_media_player_2');
   assert.equal(play.service_data.username,'melanie');
+  await profile.selectOption('');
+  await browse.tap();
+  assert.equal(await p.evaluate(()=>calls.at(-1)),'native');
+  await profile.selectOption('chris');
+  await browse.tap();
+  await p.getByText('chris mix').waitFor();
   await p.evaluate(()=>{hass.states['input_select.kitchen_target']={state:'Echo Show'};for(const card of document.querySelectorAll('wall-room'))card.hass=hass});
   assert.equal(await p.locator('.wall-profile:visible').count(),0);
+  assert.equal(await p.getByRole('dialog').count(),0);
+  await browse.tap();
+  assert.equal(await p.evaluate(()=>calls.at(-1)),'native');
   const icon=()=>heading.evaluate(e=>e.config.icon);
   assert.equal(await icon(),'mdi:stove');
   await p.evaluate(()=>{

@@ -1,4 +1,4 @@
-// Two small slots in Home. HA owns the cards, controls and media browser.
+// Two small slots in Home. HA owns the cards and controls.
 type Room = {area?:string; light:string; climate?:string; target?:string};
 type RoomConfig = {rooms:Record<string,Room>; climate:string; badges:{entity:string}[]; media?:boolean; lab?:boolean; card_mod?:object};
 type RoomHass = {
@@ -34,7 +34,7 @@ function roomPlayers(hass:RoomHass,area:string) {
   return controllers.concat(others);
 }
 
-// HA Browse has no username parameter. Keep it native; only this picker uses MA profiles.
+// HA Browse has no username parameter. Use MA services only for an explicit profile.
 type MusicItem = {name:string;uri:string;media_type:string;artists?:{name:string}[]};
 const tablet = 'media_player.kitchen_kitchen_panel_media_player_2';
 const profileKey = 'wall-panel.kitchen.profile';
@@ -44,17 +44,20 @@ try { profile = localStorage.getItem(profileKey) || ''; } catch { /* Session onl
 
 class WallProfile extends HTMLElement {
   private root = this.attachShadow({mode:'open'});
-  private button = document.createElement('button');
+  private select = document.createElement('select');
+  private container?:Node;
   private current!:RoomHass;
   constructor() {
     super();
     this.className = 'wall-profile';
     this.root.innerHTML = `<style>
       :host {display:inline-flex;vertical-align:middle;align-self:flex-start} :host([hidden]) {display:none}
-      :host([compact]) {margin-block:-10px;margin-inline-end:36px}
-      :host(:not([compact])) > button {background:var(--secondary-background-color);padding:0 14px;font-size:15px}
-      button,input,select {font:inherit;color:inherit;border:0;border-radius:20px;min-height:44px;padding:0 12px;background:var(--secondary-background-color,#eee)}
-      button,select {cursor:pointer} :host > button {display:flex;align-items:center;gap:3px;padding:0 6px;background:none;font-size:13px}
+      label {display:flex;position:relative;align-items:center;gap:3px;min-height:44px;border-radius:20px;padding:0 6px;font-size:13px}
+      :host(:not([compact])) label {background:var(--secondary-background-color);padding:0 14px;font-size:15px}
+      select {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px}
+      label:focus-within {outline:2px solid currentColor}
+      button,input {font:inherit;color:inherit;border:0;border-radius:20px;min-height:44px;padding:0 12px;background:var(--secondary-background-color,#eee)}
+      button {cursor:pointer}
       dialog {color:var(--primary-text-color);background:var(--card-background-color,white);border:0;border-radius:20px;padding:16px;width:min(520px,85vw)}
       dialog::backdrop {background:#0006} header,form,nav {display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px}
       header {justify-content:space-between} input {min-width:0;flex:1;font-size:16px} nav button {flex:1;padding:0 6px}
@@ -62,10 +65,16 @@ class WallProfile extends HTMLElement {
       section {max-height:48dvh;overflow:auto;overscroll-behavior:contain}
       section button {width:100%;padding:12px;text-align:left;background:none;overflow-wrap:anywhere}
       section button:nth-child(odd) {background:var(--secondary-background-color,#eee)}
-    </style>`;
-    this.button.setAttribute('aria-haspopup','dialog');
-    this.button.onclick = () => this.open();
-    this.root.append(this.button);
+    </style><label><ha-icon icon="mdi:account-music-outline"></ha-icon><span></span></label>`;
+    this.select.setAttribute('aria-label','Music profile');
+    this.select.add(new Option('Default',''));
+    for (const [user,name] of profiles) this.select.add(new Option(name,user));
+    this.select.onchange=()=>{
+      profile=this.select.value;
+      try {localStorage.setItem(profileKey,profile)} catch { /* Session only. */ }
+      window.dispatchEvent(new Event(profileKey));
+    };
+    this.root.querySelector('label')!.append(this.select);
     this.addEventListener('click',e=>e.stopPropagation());
   }
   set hass(hass:RoomHass) {
@@ -76,32 +85,46 @@ class WallProfile extends HTMLElement {
   }
   private label = () => {
     const name = profiles.get(profile) || 'Profile';
-    this.button.innerHTML = '<ha-icon icon="mdi:account-music-outline"></ha-icon>';
-    this.button.append(this.hasAttribute('compact') ? name : `Personal music · ${name}`);
-    this.button.setAttribute('aria-label',`Personal music: ${name}`);
+    this.select.value = profiles.has(profile) ? profile : '';
+    this.root.querySelector('span')!.textContent=this.hasAttribute('compact') ? name : `Personal music · ${name}`;
+    this.root.querySelector('dialog')?.close();
   };
-  connectedCallback() { this.label(); window.addEventListener(profileKey,this.label); }
-  disconnectedCallback() { window.removeEventListener(profileKey,this.label); this.root.querySelector('dialog')?.close(); }
-  private open() {
+  connectedCallback() {
+    this.label();
+    window.addEventListener(profileKey,this.label);
+    this.container=this.parentNode!;
+    this.container.addEventListener('click',this.browse,true);
+  }
+  disconnectedCallback() {
+    window.removeEventListener(profileKey,this.label);
+    this.container?.removeEventListener('click',this.browse,true);
+    this.root.querySelector('dialog')?.close();
+  }
+  private browse = (event:Event) => {
+    if (this.hidden || !this.select.value || !(event.target instanceof Element) ||
+        !event.target.matches('.browse-media,#media-control-row-button-browse_media')) return;
+    event.stopPropagation();
+    event.preventDefault();
+    this.open(this.select.value);
+  };
+  private open(username:string) {
     const dialog = document.createElement('dialog');
     dialog.setAttribute('aria-label','Personal music');
-    dialog.innerHTML = `<header><strong>Tablet Speaker</strong><select aria-label="Music profile"><option disabled value="">Profile</option></select><button>Done</button></header>
+    dialog.innerHTML = `<header><strong>Tablet Speaker · ${profiles.get(username)}</strong><button>Done</button></header>
       <form><input type="search" aria-label="Search music" placeholder="Songs, artists, albums…" required><button>Search</button></form>
       <nav></nav><output></output><section></section>`;
-    const select = dialog.querySelector('select')!, input = dialog.querySelector('input')!;
+    const input = dialog.querySelector('input')!;
+    let starting=false;
     const status = dialog.querySelector('output')!, list = dialog.querySelector('section')!, nav = dialog.querySelector('nav')!;
-    for (const [user,name] of profiles) select.add(new Option(name,user));
-    select.value = profiles.has(profile) ? profile : '';
     dialog.querySelector('button')!.onclick = () => dialog.close();
     let idle:number, request=0;
     const reset = () => { clearTimeout(idle); idle=window.setTimeout(()=>dialog.close(),120000); };
     dialog.onpointerdown = dialog.onkeydown = list.onscroll = reset;
     dialog.onclose = () => {clearTimeout(idle);dialog.remove()};
     const load = async (category:string,offset=0) => {
-      if (select.disabled) return;
-      const username=select.value, seq=++request;
+      if (starting) return;
+      const seq=++request;
       list.replaceChildren();
-      if (!username) { status.textContent='Choose a profile to browse.';return; }
       if (category) input.value='';
       const name=input.value.trim();
       for (const b of nav.querySelectorAll('button')) b.setAttribute('aria-pressed',String(b.value===category));
@@ -122,15 +145,15 @@ class WallProfile extends HTMLElement {
           const b=document.createElement('button');b.textContent=title;b.onclick=action;list.append(b);
         };
         for (const item of items) row([item.name,item.artists?.map(a=>a.name).join(', ')].filter(Boolean).join(' · '),async()=>{
-          if (!dialog.open || select.disabled || this.hidden || seq!==request) return;
-          select.disabled=true;
+          if (!dialog.open || starting || this.hidden || seq!==request) return;
+          starting=true;
           status.textContent='Starting on Tablet Speaker…';
           try {
             await this.current.callWS({type:'call_service',domain:'music_assistant',service:'play_media',target:{entity_id:tablet},
               service_data:{username,media_id:item.uri,media_type:item.media_type,enqueue:'replace'}});
             dialog.close();
           } catch {status.textContent='Playback failed. Check the tablet and this account’s stream limit.';}
-          finally {select.disabled=false;}
+          finally {starting=false;}
         });
         if (offset) row('Previous',()=>load(category,offset-40));
         if (category && items.length===40) row('Next',()=>load(category,offset+40));
@@ -140,12 +163,6 @@ class WallProfile extends HTMLElement {
       const b=document.createElement('button'); b.value=type;b.textContent=title;b.onclick=()=>load(type);nav.append(b);
     }
     dialog.querySelector('form')!.onsubmit=e=>{e.preventDefault();void load('')};
-    select.onchange=()=>{
-      profile=select.value;
-      try {localStorage.setItem(profileKey,profile)} catch { /* Session only. */ }
-      window.dispatchEvent(new Event(profileKey));
-      void load('playlist');
-    };
     this.root.append(dialog);
     dialog.showModal();reset();void load('playlist');
   }
@@ -251,13 +268,13 @@ class WallRoom extends HTMLElement {
       const card=this.card;
       const addProfile=()=>{
         if (this.card!==card) return;
-        const more=card.shadowRoot?.querySelector('.top-info .more-info');
-        if (!more) return;
+        const browse=card.shadowRoot?.querySelector('.browse-media');
+        if (!browse) {this.profile?.remove();return;}
         this.profile ??= new WallProfile();
         this.profile.hass=this.current!;
         if (!this.profile.isConnected) {
           this.profile.setAttribute('compact','');
-          more.before(this.profile);
+          browse.before(this.profile);
         }
       };
       // HA can return the element before its lazy module registers the class.
@@ -340,7 +357,7 @@ class WallRoom extends HTMLElement {
 }
 customElements.define('wall-room',WallRoom);
 
-// Leave both HA Browse buttons and the native receiver inputs untouched.
+// More Info uses the same profile choice; receiver input selection stays native.
 type PlayerInfo = HTMLElement & {stateObj?:{entity_id:string}; hass:RoomHass;
   addController(controller:object):void; removeController(controller:object):void};
 window.addEventListener('hass-more-info',async event=>{
