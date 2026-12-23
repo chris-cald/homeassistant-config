@@ -71,6 +71,19 @@ test('room switching is local and selects only visible area players without remo
   async function mount(path='wall-panel',cards=configs) {
     await p.goto(`http://ha.test/${path}/home`);
     await p.evaluate(()=>{
+      window.addEventListener('show-dialog',()=>calls.push('native'));
+      customElements.define('dialog-media-player-browse',class extends HTMLElement {
+        async showDialog(params){
+          this.setAttribute('role','dialog');
+          let api;
+          this.dispatchEvent(Object.assign(new Event('context-request',{bubbles:true}),{context:'hassApi',callback:value=>{api=value}}));
+          const {children}=await api.callWS({type:'media_player/browse_media',entity_id:params.entityId,...params.navigateIds.at(-1)});
+          const folder=children.find(c=>c.title==='Playlists');
+          const {children:[item]}=await api.callWS({type:'media_player/browse_media',entity_id:params.entityId,media_content_id:folder.media_content_id});
+          const button=document.createElement('button');button.textContent=item.title;button.onclick=()=>params.mediaPickedCallback({item});this.append(button);
+        }
+        closeDialog(){this.dispatchEvent(new Event('dialog-closed'))}
+      });
       window.loadCardHelpers=async()=>({createCardElement(config){
         const el=document.createElement('test-'+config.type);
         el.config=config;
@@ -79,7 +92,9 @@ test('room switching is local and selects only visible area players without remo
         if(config.type==='media-control'){
           const root=el.attachShadow({mode:'open'});
           root.innerHTML='<div class="top-info"><div><button class="more-info"></button></div></div><div class="end"><button class="browse-media">Browse</button></div>';
-          root.querySelector('.browse-media').onclick=()=>calls.push('native');
+          root.querySelector('.browse-media').onclick=()=>el.dispatchEvent(new CustomEvent('show-dialog',{bubbles:true,detail:{
+            dialogTag:'dialog-media-player-browse',dialogImport:async()=>{},dialogParams:{entityId:config.entity,action:'play'}
+          }}));
         }
         el.onclick=()=>el.dispatchEvent(new CustomEvent('ll-custom',{bubbles:true,composed:true,detail:config.tap_action}));
         return el;
@@ -131,17 +146,26 @@ test('room switching is local and selects only visible area players without remo
   assert.equal(await profile.inputValue(),'melanie');
   await browse.tap();
   assert.equal(await p.getByRole('dialog').getByRole('combobox').count(),0);
-  await p.getByText('melanie mix').tap();
+  await p.locator('dialog-media-player-browse').getByText('melanie mix').tap();
   assert.equal(await p.evaluate(()=>calls.includes('native')),false);
   const play=await p.evaluate(()=>calls.find(c=>c.service==='play_media'));
   assert.equal(play.target.entity_id,'media_player.kitchen_kitchen_panel_media_player_2');
   assert.equal(play.service_data.username,'melanie');
+  assert.equal(play.service_data.media_id,'library://playlist/1');
+  assert.equal(await p.evaluate(()=>calls.find(c=>c.service==='get_library').service_data.username),'melanie');
   await profile.selectOption('');
   await browse.tap();
   assert.equal(await p.evaluate(()=>calls.at(-1)),'native');
   await profile.selectOption('chris');
   await browse.tap();
   await p.getByText('chris mix').waitFor();
+  const leaked=await p.locator('dialog-media-player-browse').evaluate(dialog=>{
+    let closed=false;
+    document.addEventListener('closed',()=>{closed=true},{once:true});
+    dialog.dispatchEvent(new Event('closed',{bubbles:true,composed:true}));
+    return closed;
+  });
+  assert.equal(leaked,false,'closing Browse must not close More Info');
   await p.evaluate(()=>{hass.states['input_select.kitchen_target']={state:'Echo Show'};for(const card of document.querySelectorAll('wall-room'))card.hass=hass});
   assert.equal(await p.locator('.wall-profile:visible').count(),0);
   assert.equal(await p.getByRole('dialog').count(),0);

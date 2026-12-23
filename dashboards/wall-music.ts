@@ -35,7 +35,10 @@ function roomPlayers(hass:RoomHass,area:string) {
 }
 
 // HA Browse has no username parameter. Use MA services only for an explicit profile.
-type MusicItem = {name:string;uri:string;media_type:string;artists?:{name:string}[]};
+type MusicItem = {name:string;uri:string;media_type:string;artists?:{name:string}[];image?:string};
+type BrowseRequest = {type:string;entity_id:string;media_content_id?:string;search_query?:string};
+type MediaDialog = HTMLElement & {showDialog(params:object):void;closeDialog():void};
+const categories = new Map([['playlist','Playlists'],['album','Albums'],['track','Songs'],['artist','Artists'],['radio','Radio']]);
 const tablet = 'media_player.kitchen_kitchen_panel_media_player_2';
 const profileKey = 'wall-panel.kitchen.profile';
 const profiles = new Map([['chris','Chris'],['melanie','Melanie']]);
@@ -45,7 +48,8 @@ try { profile = localStorage.getItem(profileKey) || ''; } catch { /* Session onl
 class WallProfile extends HTMLElement {
   private root = this.attachShadow({mode:'open'});
   private select = document.createElement('select');
-  private container?:Node;
+  private hostCard?:Element;
+  private dialog?:MediaDialog;
   private current!:RoomHass;
   constructor() {
     super();
@@ -56,15 +60,6 @@ class WallProfile extends HTMLElement {
       :host(:not([compact])) label {background:var(--secondary-background-color);padding:0 14px;font-size:15px}
       select {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px}
       label:focus-within {outline:2px solid currentColor}
-      button,input {font:inherit;color:inherit;border:0;border-radius:20px;min-height:44px;padding:0 12px;background:var(--secondary-background-color,#eee)}
-      button {cursor:pointer}
-      dialog {color:var(--primary-text-color);background:var(--card-background-color,white);border:0;border-radius:20px;padding:16px;width:min(520px,85vw)}
-      dialog::backdrop {background:#0006} header,form,nav {display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px}
-      header {justify-content:space-between} input {min-width:0;flex:1;font-size:16px} nav button {flex:1;padding:0 6px}
-      button[aria-pressed=true] {background:#387264;color:white}
-      section {max-height:48dvh;overflow:auto;overscroll-behavior:contain}
-      section button {width:100%;padding:12px;text-align:left;background:none;overflow-wrap:anywhere}
-      section button:nth-child(odd) {background:var(--secondary-background-color,#eee)}
     </style><label><ha-icon icon="mdi:account-music-outline"></ha-icon><span></span></label>`;
     this.select.setAttribute('aria-label','Music profile');
     this.select.add(new Option('Default',''));
@@ -81,90 +76,92 @@ class WallProfile extends HTMLElement {
     this.current = hass;
     const target = hass.states['input_select.kitchen_target']?.state;
     this.hidden = target ? target!=='Tablet' : hass.states['media_player.kitchen_media']?.attributes?.active_child!==tablet;
-    if (this.hidden) this.root.querySelector('dialog')?.close();
+    if (this.hidden) this.dialog?.closeDialog();
   }
   private label = () => {
     const name = profiles.get(profile) || 'Profile';
     this.select.value = profiles.has(profile) ? profile : '';
     this.root.querySelector('span')!.textContent=this.hasAttribute('compact') ? name : `Personal music · ${name}`;
-    this.root.querySelector('dialog')?.close();
+    this.dialog?.closeDialog();
   };
   connectedCallback() {
     this.label();
     window.addEventListener(profileKey,this.label);
-    this.container=this.parentNode!;
-    this.container.addEventListener('click',this.browse,true);
+    this.hostCard=(this.getRootNode() as ShadowRoot).host;
+    this.hostCard.addEventListener('show-dialog',this.browse);
   }
   disconnectedCallback() {
     window.removeEventListener(profileKey,this.label);
-    this.container?.removeEventListener('click',this.browse,true);
-    this.root.querySelector('dialog')?.close();
+    this.hostCard?.removeEventListener('show-dialog',this.browse);
+    this.dialog?.closeDialog();
   }
-  private browse = (event:Event) => {
-    if (this.hidden || !this.select.value || !(event.target instanceof Element) ||
-        !event.target.matches('.browse-media,#media-control-row-button-browse_media')) return;
+  private browse = async (event:Event) => {
+    const {dialogTag,dialogImport,dialogParams}=(event as CustomEvent).detail;
+    const username=this.select.value;
+    if (this.hidden || !username || dialogTag!=='dialog-media-player-browse' ||
+        dialogParams?.entityId!=='media_player.kitchen_media' || dialogParams.action!=='play') return;
     event.stopPropagation();
-    event.preventDefault();
-    this.open(this.select.value);
-  };
-  private open(username:string) {
-    const dialog = document.createElement('dialog');
-    dialog.setAttribute('aria-label','Personal music');
-    dialog.innerHTML = `<header><strong>Tablet Speaker · ${profiles.get(username)}</strong><button>Done</button></header>
-      <form><input type="search" aria-label="Search music" placeholder="Songs, artists, albums…" required><button>Search</button></form>
-      <nav></nav><output></output><section></section>`;
-    const input = dialog.querySelector('input')!;
-    let starting=false;
-    const status = dialog.querySelector('output')!, list = dialog.querySelector('section')!, nav = dialog.querySelector('nav')!;
-    dialog.querySelector('button')!.onclick = () => dialog.close();
-    let idle:number, request=0;
-    const reset = () => { clearTimeout(idle); idle=window.setTimeout(()=>dialog.close(),120000); };
-    dialog.onpointerdown = dialog.onkeydown = list.onscroll = reset;
-    dialog.onclose = () => {clearTimeout(idle);dialog.remove()};
-    const load = async (category:string,offset=0) => {
-      if (starting) return;
-      const seq=++request;
-      list.replaceChildren();
-      if (category) input.value='';
-      const name=input.value.trim();
-      for (const b of nav.querySelectorAll('button')) b.setAttribute('aria-pressed',String(b.value===category));
-      status.textContent='Loading…';
-      try {
-        const {config_entry_id,platform}=await this.current.callWS({type:'config/entity_registry/get',entity_id:tablet});
-        if (seq!==request || !dialog.open) return;
-        if (!config_entry_id || platform!=='music_assistant') throw Error('Missing tablet');
-        const types=['track','album','artist','playlist','radio'];
-        const params=category ? {media_type:category,offset,limit:40,order_by:'name'} : {media_type:types,name,limit:8};
-        const {response}=await this.current.callWS({type:'call_service',domain:'music_assistant',return_response:true,
-          service:category?'get_library':'search',service_data:{config_entry_id,username,...params}});
-        if (seq!==request || !dialog.open) return;
-        if (!response) throw Error('No response');
-        const items=category ? response.items : types.flatMap(t=>response[t==='radio'?t:t+'s'] ?? []);
-        status.textContent=items.length?'':'No results.';
-        const row=(title:string,action:()=>void)=>{
-          const b=document.createElement('button');b.textContent=title;b.onclick=action;list.append(b);
-        };
-        for (const item of items) row([item.name,item.artists?.map(a=>a.name).join(', ')].filter(Boolean).join(' · '),async()=>{
-          if (!dialog.open || starting || this.hidden || seq!==request) return;
-          starting=true;
-          status.textContent='Starting on Tablet Speaker…';
-          try {
-            await this.current.callWS({type:'call_service',domain:'music_assistant',service:'play_media',target:{entity_id:tablet},
-              service_data:{username,media_id:item.uri,media_type:item.media_type,enqueue:'replace'}});
-            dialog.close();
-          } catch {status.textContent='Playback failed. Check the tablet and this account’s stream limit.';}
-          finally {starting=false;}
-        });
-        if (offset) row('Previous',()=>load(category,offset-40));
-        if (category && items.length===40) row('Next',()=>load(category,offset+40));
-      } catch {if (seq===request) status.textContent='Music unavailable for this profile. Tap a category to retry.';}
-    };
-    for (const [type,title] of Object.entries({playlist:'Playlists',album:'Albums',track:'Songs',radio:'Radio'})) {
-      const b=document.createElement('button'); b.value=type;b.textContent=title;b.onclick=()=>load(type);nav.append(b);
-    }
-    dialog.querySelector('form')!.onsubmit=e=>{e.preventDefault();void load('')};
+    const notify=(message:string)=>this.dispatchEvent(new CustomEvent('hass-notification',{bubbles:true,composed:true,detail:{message}}));
+    try {await dialogImport();} catch {notify('Could not load the music browser.');return;}
+    if (this.dialog || !this.isConnected || this.hidden || username!==this.select.value) return;
+    const dialog=this.dialog=document.createElement(dialogTag) as MediaDialog;
+    let idle:number, starting=false;
+    const reset=()=>{clearTimeout(idle);idle=window.setTimeout(()=>dialog.closeDialog(),120000)};
+    dialog.onpointerdown=dialog.onkeydown=reset;
+    dialog.addEventListener('scroll',reset,true);
+    // The nested HA dialog must not dismiss the underlying More Info sheet.
+    dialog.addEventListener('closed',e=>e.stopPropagation());
+    dialog.addEventListener('dialog-closed',e=>{
+      e.stopPropagation(); clearTimeout(idle);dialog.remove();this.dialog=undefined;
+    },{once:true});
+    // Supply only this dialog's Lit API context. Never replace HA's shared WebSocket.
+    dialog.addEventListener('context-request',e=>{
+      const request=e as Event & {context:string;callback:(api:object)=>void};
+      if (request.context!=='hassApi') return;
+      e.stopPropagation();
+      request.callback({...this.current,callWS:(message:BrowseRequest)=>this.library(username,message)});
+    });
     this.root.append(dialog);
-    dialog.showModal();reset();void load('playlist');
+    reset();
+    // HA only shows search below the root. Keep the profile folder as the back limit.
+    dialog.showDialog({action:'play',entityId:tablet,minimumNavigateLevel:2,
+      navigateIds:[{},{media_content_id:'profile',media_content_type:'music_assistant'}],
+      mediaPickedCallback:async({item}:{item:{media_content_id:string;media_content_type:string}})=>{
+        if (starting || this.dialog!==dialog || this.hidden || !categories.has(item.media_content_type)) return;
+        starting=true;
+        try {
+          await this.current.callWS({type:'call_service',domain:'music_assistant',service:'play_media',target:{entity_id:tablet},
+            service_data:{username,media_id:item.media_content_id,media_type:item.media_content_type,enqueue:'replace'}});
+          if (this.dialog===dialog) dialog.closeDialog();
+        } catch {notify('Playback failed. Check the tablet and this account’s stream limit.');}
+        finally {starting=false;}
+      }
+    });
+  };
+  private async library(username:string,msg:BrowseRequest) {
+    const search=msg.type==='media_player/search_media';
+    if (msg.entity_id!==tablet || (!search && msg.type!=='media_player/browse_media')) throw Error('Unexpected music request');
+    const folder=(title:string,id:string)=>({title,media_content_id:id,media_content_type:'music_assistant',
+      media_class:'directory',can_play:false,can_expand:true,can_search:true});
+    const name=profiles.get(username);
+    if (!search && (!msg.media_content_id || msg.media_content_id==='profile')) return {...folder(`Tablet Speaker · ${name}`,'profile'),
+      children:Array.from(categories,([id,title])=>folder(title,id))};
+    const [category,page='0']=(msg.media_content_id||'').split(':');
+    const offset=Number(page);
+    if (!search && (!categories.has(category) || !Number.isSafeInteger(offset) || offset<0)) throw Error('Unknown music folder');
+    const {config_entry_id,platform}=await this.current.callWS({type:'config/entity_registry/get',entity_id:tablet});
+    if (!config_entry_id || platform!=='music_assistant') throw Error('Missing tablet');
+    const types=categories.has(category) ? [category] : [...categories.keys()];
+    const params=search ? {media_type:types,name:msg.search_query,limit:8} : {media_type:category,offset,limit:40,order_by:'name'};
+    const {response}=await this.current.callWS({type:'call_service',domain:'music_assistant',return_response:true,
+      service:search?'search':'get_library',service_data:{config_entry_id,username,...params}});
+    if (!response) throw Error('Music unavailable for this profile');
+    const items=search ? types.flatMap(t=>response[t==='radio'?t:t+'s'] ?? []) : response.items;
+    const children:object[]=items.map(item=>({title:[item.name,item.artists?.map(a=>a.name).join(', ')].filter(Boolean).join(' · '),
+      media_content_id:item.uri,media_content_type:item.media_type,media_class:item.media_type,thumbnail:item.image,can_play:true,can_expand:false}));
+    if (search) return {result:children};
+    if (items.length===40) children.push(folder('Next',`${category}:${offset+40}`));
+    return {...folder(`${categories.get(category)} · ${name}`,msg.media_content_id!),children};
   }
 }
 customElements.define('wall-profile',WallProfile);
