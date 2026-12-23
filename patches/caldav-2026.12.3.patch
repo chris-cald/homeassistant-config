@@ -11,10 +11,10 @@ index e13fee2e9507607dfa54b4406f2c8398c7b21de5..822e4cbd049d20a019bcb52ac87760f7
      @callback
      @override
 diff --git a/homeassistant/components/caldav/coordinator.py b/homeassistant/components/caldav/coordinator.py
-index 0b8ccd7400072a952c0548f56c7113da761425c0..37a3b56e3b7b4b56295c2d1d86f1f5a41626e5d3 100644
+index 5a247b6145623990d59cd97cc38ed8231827e7dc..72fb12e3ff8c07b356f6ffd8362a005e2b085003 100644
 --- a/homeassistant/components/caldav/coordinator.py
 +++ b/homeassistant/components/caldav/coordinator.py
-@@ -1,12 +1,17 @@
+@@ -1,13 +1,16 @@
  """Data update coordinator for caldav."""
 
 +import asyncio
@@ -26,24 +26,23 @@ index 0b8ccd7400072a952c0548f56c7113da761425c0..37a3b56e3b7b4b56295c2d1d86f1f5a4
 
  from caldav.calendarobjectresource import CalendarObjectResource
 -from caldav.collection import Calendar
+-from caldav.lib.error import DAVError
 +from caldav.collection import Calendar, SynchronizableCalendarObjectCollection
 +from caldav.elements import dav
 +from caldav.lib.error import DAVError, RateLimitError
-+from caldav.lib.http_sync import requests as caldav_requests
+ from caldav.lib.http_sync import requests as caldav_requests
 
  from homeassistant.components.calendar import (
-     CalendarEvent,
-@@ -14,7 +19,8 @@ from homeassistant.components.calendar import (
-     extract_offset,
+@@ -17,7 +20,7 @@ from homeassistant.components.calendar import (
  )
  from homeassistant.core import HomeAssistant
+ from homeassistant.exceptions import HomeAssistantError
 -from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
-+from homeassistant.exceptions import HomeAssistantError
 +from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
  from homeassistant.util import dt as dt_util
 
  from .api import get_attr_value
-@@ -25,6 +31,10 @@ if TYPE_CHECKING:
+@@ -28,6 +31,10 @@ if TYPE_CHECKING:
  _LOGGER = logging.getLogger(__name__)
 
  MIN_TIME_BETWEEN_UPDATES = timedelta(minutes=15)
@@ -54,7 +53,7 @@ index 0b8ccd7400072a952c0548f56c7113da761425c0..37a3b56e3b7b4b56295c2d1d86f1f5a4
  OFFSET = "!!"
 
 
-@@ -82,12 +92,50 @@ class CalDavUpdateCoordinator(DataUpdateCoordinator[CalendarEvent | None]):
+@@ -85,21 +92,50 @@ class CalDavUpdateCoordinator(DataUpdateCoordinator[CalendarEvent | None]):
          self.include_all_day = include_all_day
          self.search = search
          self.offset: timedelta | None = None
@@ -85,7 +84,16 @@ index 0b8ccd7400072a952c0548f56c7113da761425c0..37a3b56e3b7b4b56295c2d1d86f1f5a4
          self, hass: HomeAssistant, start_date: datetime, end_date: datetime
      ) -> list[CalendarEvent]:
          """Get all events in a specific time frame."""
--        return await hass.async_add_executor_job(self._get_events, start_date, end_date)
+-        try:
+-            return await hass.async_add_executor_job(
+-                self._get_events, start_date, end_date
+-            )
+-        except (
+-            caldav_requests.exceptions.ConnectionError,
+-            caldav_requests.exceptions.Timeout,
+-            DAVError,
+-        ) as err:
+-            raise HomeAssistantError(f"CalDAV fetch error: {err}") from err
 +        async with self._read_lock:
 +            if self._retry_at > monotonic():
 +                self._refresh_at = 0.0
@@ -106,7 +114,7 @@ index 0b8ccd7400072a952c0548f56c7113da761425c0..37a3b56e3b7b4b56295c2d1d86f1f5a4
 
      def _get_events(
          self, start_date: datetime, end_date: datetime
-@@ -134,16 +182,86 @@ class CalDavUpdateCoordinator(DataUpdateCoordinator[CalendarEvent | None]):
+@@ -146,16 +182,88 @@ class CalDavUpdateCoordinator(DataUpdateCoordinator[CalendarEvent | None]):
          event_list.sort(key=lambda event: event.start_datetime_local.timestamp())
          return event_list
 
@@ -134,7 +142,6 @@ index 0b8ccd7400072a952c0548f56c7113da761425c0..37a3b56e3b7b4b56295c2d1d86f1f5a4
          """Get the latest data."""
 -        start_of_today = dt_util.start_of_local_day()
 -        start_of_tomorrow = dt_util.start_of_local_day() + timedelta(days=self.days)
--
 +        async with self._read_lock:
 +            if (remaining := self._retry_at - monotonic()) > 0:
 +                raise UpdateFailed("CalDAV rate limited", retry_after=remaining)
@@ -151,8 +158,7 @@ index 0b8ccd7400072a952c0548f56c7113da761425c0..37a3b56e3b7b4b56295c2d1d86f1f5a4
 +        """Refresh the search window only when the collection or time requires it."""
 +        self.always_update = True
 +        token = None
-+        now = dt_util.now()
-+        window = (now.date(), now.utcoffset())
++        changed = True
 +        if self._check_sync:
 +            try:
 +                changed, token = await self.hass.async_add_executor_job(
@@ -161,7 +167,6 @@ index 0b8ccd7400072a952c0548f56c7113da761425c0..37a3b56e3b7b4b56295c2d1d86f1f5a4
 +            except RateLimitError:
 +                raise
 +            except FETCH_ERRORS as err:
-+                changed = True
 +                if isinstance(err, DAVError) and (
 +                    err.status in (405, 501)
 +                    or dav.SupportedReport.tag in err.preconditions
@@ -169,21 +174,25 @@ index 0b8ccd7400072a952c0548f56c7113da761425c0..37a3b56e3b7b4b56295c2d1d86f1f5a4
 +                    self._check_sync = False
 +            else:
 +                self._check_sync = bool(token)
-+            if (
-+                not changed
-+                and monotonic() < self._refresh_at
-+                and self.last_update_success
-+                and self._window == window
-+                and (
-+                    self.data is None
-+                    or self.data.end_datetime_local.timestamp() > now.timestamp()
-+                )
-+            ):
-+                self.always_update = False
-+                return self.data
++
++        now = dt_util.now()
++        window = (now.date(), now.utcoffset())
++        if (
++            not changed
++            and monotonic() < self._refresh_at
++            and self.last_update_success
++            and self._window == window
++            and (
++                self.data is None
++                or self.data.end_datetime_local.timestamp() > now.timestamp()
++            )
++        ):
++            self.always_update = False
++            return self.data
++
 +        start_of_today = dt_util.start_of_local_day(now.date())
 +        start_of_tomorrow = start_of_today + timedelta(days=self.days)
-+
+
 +        # Bound stale results if the server misses changes or returns partial data.
 +        self._refresh_at = monotonic() + RECONCILE_INTERVAL.total_seconds()
          event, offset = await self.hass.async_add_executor_job(

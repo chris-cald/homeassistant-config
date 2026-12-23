@@ -61,7 +61,7 @@ On Home, tap the camera badge beside the room heading for three fresh snapshots,
 
 ## Temporary CalDAV trial
 
-`patches/caldav-2026.12.2.patch` is for the **built-in** integration in HA 2026.12.2 with `caldav==3.7.0a0`, not `/config`. Token-capable config-entry calendars check for changes every minute; idle checks skip full searches until hourly reconciliation. This increases request count. YAML and unsupported calendars retain the 15-minute interval. The wall badge schedule is unchanged.
+`patches/caldav-2026.12.3.patch` applies at `/usr/src/homeassistant` to the **built-in** integration in HA 2026.12.3 with `caldav==3.7.0a0`, not `/config`. This rebase retains HA’s CalDAV fetch error handling and checks event expiry after a sync report returns. Token-capable config-entry calendars check for changes every minute; idle checks skip full searches until hourly reconciliation. This increases request count. YAML and unsupported calendars retain the 15-minute interval. The wall badge schedule is unchanged.
 
 The two patched Python files live only in the container's writable layer. Restarts keep them; container replacement removes them. To roll back, restore the saved `calendar.py` and `coordinator.py` under `/usr/src/homeassistant/homeassistant/components/caldav/`, check configuration and restart HA with maintenance approval. Do not reapply on upgrade without revalidation.
 
