@@ -154,6 +154,7 @@ test('room switching is local and selects only visible area players without remo
     window.info=['home-assistant','ha-more-info-dialog','ha-more-info-info','more-info-content','more-info-media_player'].reduce((parent,tag)=>{
       const el=document.createElement(tag);el.attachShadow({mode:'open'});(parent.shadowRoot||parent).append(el);return el;
     },document.body);
+    info.shadowRoot.innerHTML='<div class="controls-row" style="display:flex"><button id="media-control-row-button-browse_media">Browse</button></div>';
     info.addEventListener('context-request',e=>{
       if(e.context!=='states'||!e.subscribe)return;
       window.updateSpeaker=e.callback;
@@ -167,6 +168,9 @@ test('room switching is local and selects only visible area players without remo
   assert.deepEqual(await info.locator('label span').allTextContents(),['Tablet','Melanie']);
   const boxes=()=>info.locator('label').evaluateAll(labels=>labels.map(l=>l.getBoundingClientRect().top));
   const [a,b]=await boxes();assert.equal(a,b);
+  const nativeBrowse=info.getByRole('button',{name:'Browse'});
+  const button=await nativeBrowse.boundingBox(),profileBox=await info.locator('.wall-profile').boundingBox();
+  assert.ok(Math.abs(button.y+button.height/2-b-22)<3 && button.x>=profileBox.x+profileBox.width,'native Browse follows the two selectors');
   await info.evaluate(el=>el.style.cssText='display:block;width:155px');
   const [c,d]=await boxes();assert.ok(d>c);
   await speaker.selectOption('Echo Show');
@@ -210,6 +214,42 @@ test('room switching is local and selects only visible area players without remo
     for(const card of document.querySelectorAll('wall-room'))card.hass=hass;
   });
   assert.equal(await icon(),'mdi:fridge');
+  await p.evaluate(()=>{
+    hass.states['light.kitchen_group']={state:'on'};
+    hass.states['media_player.echo'].state='playing';
+    hass.states['media_player.amp'].state='paused';
+    for(const [key,loc,device_class,state] of [['seat','k','occupancy','off'],['second','k','occupancy','on'],['hall','u','motion','on'],['pir','k','motion','on'],['none',undefined,'presence','on']]){
+      hass.entities['binary_sensor.'+key]={area_id:loc};
+      hass.states['binary_sensor.'+key]={state,attributes:{device_class}};
+    }
+  });
+  await heading.tap();
+  const dialog=p.getByRole('dialog',{name:'Choose a room'});
+  await dialog.getByText('Choose a room').tap();
+  assert.ok(await dialog.isVisible());
+  await p.touchscreen.tap(4,4);
+  assert.equal(await dialog.count(),0);
+  assert.equal(await heading.textContent(),'Kitchen');
+  await heading.tap();await p.mouse.click(4,4);
+  assert.equal(await dialog.count(),0);
+  assert.equal(await heading.textContent(),'Kitchen');
+  await heading.tap();
+  const status=name=>p.getByRole('dialog').getByRole('button',{name,exact:true}).getAttribute('aria-description');
+  assert.equal(await status('Kitchen'),'Lights on, Occupied');
+  assert.equal(await status('Living Room'),'Media playing');
+  assert.equal(await status('Upstairs Hall'),'Motion detected');
+  assert.equal(await status('Family Room'),null);
+  assert.equal(await status('Foyer'),null);
+  assert.equal(await p.getByRole('dialog').locator('ha-icon').count(),4);
+  await p.evaluate(()=>{
+    hass.states['light.kitchen_group'].state='unavailable';
+    hass.states['binary_sensor.second'].state='off';
+    hass.states['media_player.echo'].state='idle';
+    for(const card of document.querySelectorAll('wall-room'))card.hass=hass;
+  });
+  assert.equal(await status('Kitchen'),null,'motion does not override occupancy');
+  assert.equal(await status('Living Room'),null);
+  await p.getByRole('button',{name:'Cancel'}).tap();
   await switchTo('Family Room');
   assert.equal(await icon(),'mdi:home-outline');
   assert.equal(await media.textContent(),'media_player.family_room_media');

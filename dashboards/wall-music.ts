@@ -5,7 +5,7 @@ type RoomHass = {
   areas:Record<string,{name:string;area_id:string;icon?:string|null}>;
   devices:Record<string,{area_id?:string}>;
   entities:Record<string,{hidden?:boolean;area_id?:string;device_id?:string;platform:string}>;
-  states:Record<string,{state:string;attributes?:{active_child?:string; entity_id?:string[]; supported_color_modes?:string[]; source_list?:string[]; options?:string[]}}>;
+  states:Record<string,{state:string;attributes?:{active_child?:string; entity_id?:string[]; supported_color_modes?:string[]; source_list?:string[]; options?:string[]; device_class?:string}}>;
   callWS(request:object):Promise<{platform?:string;config_entry_id?:string;response?:Record<string,MusicItem[]>}>;
 };
 type NativeCard = HTMLElement & {hass:RoomHass};
@@ -180,6 +180,7 @@ class WallRoom extends HTMLElement {
   private players:string[] = [];
   private profile?:WallProfile;
   private controls:NativeCard[] = [];
+  private roomButtons?:Map<string,HTMLButtonElement>;
   private helpers?:Awaited<ReturnType<Window['loadCardHelpers']>>;
 
   setConfig(config:RoomConfig) {
@@ -213,6 +214,7 @@ class WallRoom extends HTMLElement {
   set hass(hass:RoomHass) {
     const prev = this.current;
     this.current = hass;
+    if (this.roomButtons) this.updateStatus(hass,this.roomButtons);
     if (!this.config?.media && prev?.areas!==hass.areas) this.key = undefined;
     if (!prev || prev.entities!==hass.entities || prev.areas!==hass.areas || prev.devices!==hass.devices) this.refresh();
     else this.renderRoom();
@@ -331,8 +333,48 @@ class WallRoom extends HTMLElement {
     try { localStorage.setItem(this.choice.key,name); } catch { /* Session only. */ }
     window.dispatchEvent(new Event('wall-room-changed'));
   }
+  private updateStatus(hass:RoomHass,buttons:Map<string,HTMLButtonElement>) {
+    const playing=new Set<string>(), occupied=new Set<string>(), occupancy=new Set<string>(), motion=new Set<string>();
+    for (const [id,entry] of Object.entries(hass.entities)) {
+      if (!id.startsWith('media_player.') && !id.startsWith('binary_sensor.')) continue;
+      const area=entry.area_id ?? hass.devices[entry.device_id ?? '']?.area_id;
+      const state=hass.states[id];
+      if (!area || !state) continue;
+      if (id.startsWith('media_player.')) {
+        if (state.state==='playing') playing.add(area);
+        continue;
+      }
+      const kind=state.attributes?.device_class;
+      if (kind==='occupancy' || kind==='presence') {
+        occupancy.add(area);
+        if (state.state==='on') occupied.add(area);
+      } else if (kind==='motion' && state.state==='on') motion.add(area);
+    }
+    for (const [name,button] of buttons) {
+      const room=this.config.rooms[name], area=roomArea(hass,room.area ?? name)?.area_id ?? '';
+      const icons=new Map<string,string>();
+      if (hass.states[room.light]?.state==='on') icons.set('Lights on','mdi:lightbulb-on');
+      if (playing.has(area)) icons.set('Media playing','mdi:play-circle');
+      if (occupied.has(area)) icons.set('Occupied','mdi:account');
+      else if (!occupancy.has(area) && motion.has(area)) icons.set('Motion detected','mdi:motion-sensor');
+      const description=[...icons.keys()].join(', ');
+      if ((button.getAttribute('aria-description') ?? '')===description) continue;
+      button.replaceChildren(name);
+      if (!description) {button.removeAttribute('aria-description');continue;}
+      button.setAttribute('aria-description',description);
+      const strip=document.createElement('span');
+      strip.style.cssText='display:flex;justify-content:center;gap:6px;color:var(--primary-color);--mdc-icon-size:18px';
+      strip.setAttribute('aria-hidden','true');
+      for (const [title,icon] of icons) {
+        const el=document.createElement('ha-icon');
+        el.setAttribute('icon',icon);el.title=title;strip.append(el);
+      }
+      button.append(strip);
+    }
+  }
   private choose() {
     const picker = document.createElement('dialog');
+    const buttons=this.roomButtons=new Map<string,HTMLButtonElement>();
     picker.setAttribute('aria-label','Choose a room');
     picker.style.cssText='color:var(--primary-text-color);background:var(--card-background-color);border:0;border-radius:20px;width:min(460px,80vw)';
     const title = document.createElement('h3');
@@ -344,7 +386,8 @@ class WallRoom extends HTMLElement {
     for (const name of [...Object.keys(this.config.rooms),'Cancel']) {
       const button = document.createElement('button');
       button.textContent = name;
-      button.style.cssText='font:inherit;color:inherit;background:var(--secondary-background-color);border:0;border-radius:12px;min-height:54px;cursor:pointer';
+      if (name!=='Cancel') buttons.set(name,button);
+      button.style.cssText='font:inherit;color:inherit;background:var(--secondary-background-color);border:0;border-radius:12px;min-height:62px;cursor:pointer';
       if (name===this.choice.selected) {button.setAttribute('aria-current','true');button.style.border='2px solid var(--primary-color)';}
       button.onclick = () => {
         picker.close();
@@ -352,7 +395,17 @@ class WallRoom extends HTMLElement {
       };
       grid.append(button);
     }
-    picker.onclose = () => picker.remove();
+    this.updateStatus(this.current!,buttons);
+    picker.setAttribute('closedby','any');
+    if (picker.closedBy===undefined) picker.onclick=e=>{
+      if (e.target!==picker) return;
+      const r=picker.getBoundingClientRect();
+      if (e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom) picker.close();
+    };
+    picker.onclose = () => {
+      if (this.roomButtons===buttons) this.roomButtons=undefined;
+      picker.remove();
+    };
     this.append(picker);
     picker.showModal();
   }
@@ -377,7 +430,6 @@ window.addEventListener('hass-more-info',async event=>{
     if (!info.addController || info.shadowRoot.querySelector('.wall-pickers')) return;
     const row=document.createElement('div');
     row.className='wall-pickers';
-    row.style.cssText='display:flex;flex-wrap:wrap;gap:8px';
     const speaker=document.createElement('span');
     speaker.className='wall-target';
     const root=speaker.attachShadow({mode:'open'});
@@ -397,8 +449,13 @@ window.addEventListener('hass-more-info',async event=>{
     if (music) row.append(music);
     const style = document.createElement('style');
     style.textContent = `:host .cover-container {height:clamp(100px,100dvh - 640px,240px)}
-      .cover-container .cover-image {width:auto;height:100%;aspect-ratio:1}`;
-    info.shadowRoot.append(style,row);
+      .cover-container .cover-image {width:auto;height:100%;aspect-ratio:1}
+      .wall-pickers {display:flex;flex-wrap:wrap;gap:8px}
+      .controls-row:has(.wall-pickers) {justify-content:center;flex-wrap:wrap;gap:8px;align-items:center}
+      .controls-row .wall-pickers {display:contents}
+      .controls-row .wall-pickers > * {order:-2;align-self:center}
+      #media-control-row-button-browse_media {order:-1}`;
+    info.shadowRoot.append(style);
     // More Info doesn't re-render when only the room's input_select changes.
     let unsubscribe:(()=>void)|undefined;
     const update=(states:RoomHass['states'],stop?:()=>void)=>{
@@ -417,6 +474,9 @@ window.addEventListener('hass-more-info',async event=>{
     const controller = {
       hostUpdated() {
         if (info.stateObj?.entity_id!==id) return controller.hostDisconnected();
+        const controls=info.shadowRoot!.querySelector('#media-control-row-button-browse_media')?.closest('.controls-row');
+        if (controls && row.parentNode!==controls) controls.prepend(row);
+        if (!controls && row.parentNode!==info.shadowRoot) info.shadowRoot!.append(row);
         if (!unsubscribe) update(info.hass.states);
       },
       hostDisconnected() { unsubscribe?.();info.removeController(controller);row.remove();style.remove(); }
