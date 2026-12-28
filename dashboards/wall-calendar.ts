@@ -1,4 +1,4 @@
-// Calendar Card Pro 7.0.0: the legend toggles whole entities, not events.
+// Calendar Card Pro 7.x: the legend toggles whole entities, not events.
 // Filter its visible-event projection, never the data used for sync or editing.
 export {};
 type Entry = {summary?:string; description?:string; location?:string; _entityId:string;
@@ -91,7 +91,7 @@ function homeGrid(card: Agenda) {
   }
 }
 
-function filters(card: Agenda, visible: () => Entry[]) {
+function filters(card: Agenda, key: string, visible: () => Entry[]) {
   const grid = homeGrid(card);
   const selected = new Set<string>();
   const bar = document.createElement('div');
@@ -144,9 +144,8 @@ function filters(card: Agenda, visible: () => Entry[]) {
     buttons.set(id,button);
     bar.append(button);
   }
-  // In this build groupedEvents reads Ih after native calendar visibility,
-  // before day splitting, deduplication and layout. All returns the original array.
-  Object.defineProperty(card,'Ih',{configurable:true,get() {
+  // Apply after native visibility, before day splitting and deduplication.
+  Object.defineProperty(card,key,{configurable:true,get() {
     const events = visible();
     if (!selected.size || !family(card) || !Array.isArray(events)) return events;
     const states = card.hass?.states ?? {};
@@ -188,19 +187,23 @@ function filters(card: Agenda, visible: () => Entry[]) {
     window.removeEventListener('keydown',activity,true);
     grid?.remove();
     bar.remove();
-    Reflect.deleteProperty(card,'Ih');
+    Reflect.deleteProperty(card,key);
     if (card.isConnected && selected.size) card.requestUpdate();
   }};
 }
 
 customElements.whenDefined('calendar-card-pro').then(ctor => {
   const Card = ctor as typeof ctor & {addInitializer(fn:(card:Agenda)=>void):void};
-  const visible = Object.getOwnPropertyDescriptor(Card.prototype,'Ih')?.get;
+  // The minifier renamed the visible-event getter in every 7.0–7.2 release.
+  // Only hook the verified first input of the native grouping function.
   const grouped = Object.getOwnPropertyDescriptor(Card.prototype,'groupedEvents')?.get;
-  if (!visible?.toString().includes('this.events.filter') || !grouped?.toString().includes('this.Ih') ||
+  const key = grouped?.toString().match(/return \w+\(this\.(\w+),this\.effectiveConfig,/)?.[1];
+  if (!key) return;
+  const visible = Object.getOwnPropertyDescriptor(Card.prototype,key)?.get;
+  if (!visible?.toString().includes('this.events.filter') ||
       typeof Card.addInitializer !== 'function' || typeof Card.prototype.addController !== 'function' ||
       typeof Card.prototype.requestUpdate !== 'function') return;
-  function attach(card: Agenda) {
+  const attach = (card: Agenda) => {
     let row: ReturnType<typeof filters> | undefined;
     let tick: number | undefined;
     const route = () => {
@@ -227,8 +230,8 @@ customElements.whenDefined('calendar-card-pro').then(ctor => {
           row = undefined;
           return;
         }
-        if (!row && (Object.hasOwn(card,'Ih') || !Object.isExtensible(card))) return;
-        row ??= filters(card,visible!.bind(card));
+        if (!row && (Object.hasOwn(card,key) || !Object.isExtensible(card))) return;
+        row ??= filters(card,key,visible.bind(card));
         if (header.nextElementSibling !== row.bar) header.after(row.bar);
         row.countdown();
       },
@@ -241,7 +244,7 @@ customElements.whenDefined('calendar-card-pro').then(ctor => {
         row = undefined;
       }
     });
-  }
+  };
   Card.addInitializer(attach);
   // The dashboard may already be mounted when this resource loads.
   function visit(root:Document | ShadowRoot) {
