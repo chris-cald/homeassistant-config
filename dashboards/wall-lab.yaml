@@ -88,17 +88,47 @@ views:
         cards:
           - type: custom:calendar-card-pro
             view_layout: {grid-area: agenda}
-            config_version: 6
+            config_version: 7
             view: column
             days_to_show: 3
-            entities:
-              - entity: calendar.family
-                accent_color: '#488074'
-            todo_lists:
-              - entity: todo.reminders
-                label: Reminders
-                link_calendar: calendar.family
-            todos: {view_in: card}
+            filter_duplicates: true
+            profiles:
+              - id: family
+                color: '#488074'
+                show_in_legend: false
+                calendars: [{entity: calendar.family, show_avatar: false}]
+                todo_lists: [{entity: todo.reminders, label: Reminders, show_avatar: false}]
+              - id: chris
+                name: Chris
+                calendars:
+                  - {entity: calendar.family, filter_field: title, filter_match: whole_words, allowlist: Chris}
+                  - {entity: calendar.family, filter_field: description, filter_match: whole_words, allowlist: Chris}
+              - id: melanie
+                name: Melanie
+                calendars:
+                  - {entity: calendar.family, filter_field: title, filter_match: whole_words, allowlist: Melanie}
+                  - {entity: calendar.family, filter_field: description, filter_match: whole_words, allowlist: Melanie}
+              - id: jackson
+                name: Jackson
+                calendars:
+                  - {entity: calendar.family, filter_field: title, filter_match: whole_words, allowlist: Jackson}
+                  - {entity: calendar.family, filter_field: description, filter_match: whole_words, allowlist: Jackson}
+              - id: miles
+                name: Miles
+                calendars:
+                  - {entity: calendar.family, filter_field: title, filter_match: whole_words, allowlist: Miles}
+                  - {entity: calendar.family, filter_field: description, filter_match: whole_words, allowlist: Miles}
+              - id: connor
+                name: Connor
+                calendars:
+                  - {entity: calendar.family, filter_field: title, filter_match: whole_words, allowlist: Connor}
+                  - {entity: calendar.family, filter_field: description, filter_match: whole_words, allowlist: Connor}
+              - id: sydney
+                name: Sydney
+                calendars:
+                  - {entity: calendar.family, filter_field: title, filter_match: whole_words, allowlist: 'Sydney|school'}
+                  - {entity: calendar.family, filter_field: description, filter_match: whole_words, allowlist: 'Sydney|school'}
+            todos: {view_in: card, assignees: false, priority: false}
             weather_entity: weather.exterior_pirate_weather
             show_past_events: true
             show_empty_days: true
@@ -141,7 +171,7 @@ views:
                 todos: true
                 add_event: true
                 view_switcher_layouts: [list, column, grid, month, todos]
-                legend: chips
+                legend: false
             card_mod: *paper
       - type: grid
         column_span: 2

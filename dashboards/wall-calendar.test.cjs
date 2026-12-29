@@ -28,12 +28,18 @@ require('node:test')('Family agenda filters individual shared events, not calend
   await page.goto('http://ha.test/wall-panel/home');
   await page.clock.install({time:new Date('2026-04-21T08:00:00Z')});
   await page.addScriptTag({path:process.env.CALENDAR_JS, type:'module'});
-  await page.evaluate(() => {
+  const config=JSON.parse(execFileSync('ruby',['-ryaml','-rjson','-e',
+    'puts YAML.safe_load(File.read("dashboards/wall-panel.yaml"), aliases:true)["views"][0]["sections"][1]["cards"][0].to_json']));
+  await page.evaluate(config => {
     const event = (summary, hour, description='', location='') => ({summary, description, location,
       start:{dateTime:`2026-04-21T${hour}:00:00Z`}, end:{dateTime:`2026-04-21T${hour}:30:00Z`}});
     const data = {
       'calendar.family':[
         event('Shared','09'), event('Chris rehearsal','10','','Zoom meeting'),
+        event('School pickup','20','Sydney','Library'), event('SYDNEY: piano','21'),
+        event('No school','18'),
+        event('Concert','22','after SCHOOL'), event('Visit','23','Sydney'),
+        event('Preschool','17','Sydneys'), event('Recital','13','Miles'),
         event('Practice','11','With MELANIE and Chris.','Stadium'), event('Christmas','12','','Town Hall'),
         event('Delivery','14','','Our House'), event('Lesson','15','','https://example.invalid'),
         event('Near','16','','geo:0, 0.003'), event('Far','17','','0, 0.005'),
@@ -75,9 +81,11 @@ require('node:test')('Family agenda filters individual shared events, not calend
     const root = document.querySelector('main').attachShadow({mode:'open'});
     window.mount = (entities=Object.keys(data), options={}) => {
       const card = document.createElement('calendar-card-pro');
-      card.setConfig({type:'custom:calendar-card-pro', config_version:6, title:'Family calendar', view:'column',
-        entities:entities.map(entity => ({entity})), show_empty_days:true, days_to_show:3, card_height:'440px',
-        todo_lists:[{entity:'todo.reminders',link_calendar:'calendar.family'}], todos:{view_in:'full_size'},
+      const sources = entities.includes('calendar.family') && config.profiles ? {
+        config_version:7,profiles:config.profiles,filter_duplicates:config.filter_duplicates
+      } : {config_version:6,entities:entities.map(entity => ({entity})),todo_lists:[{entity:'todo.reminders'}]};
+      card.setConfig({type:'custom:calendar-card-pro', ...sources, title:'Family calendar', view:'column',
+        show_empty_days:true, days_to_show:3, card_height:'440px', todos:{...config.todos,view_in:'full_size'},
         overlay:{view:'month',toolbar:{view_switcher_layouts:['month','todos']}},
         tap_action:{action:'overlay'}, hold_action:{action:'add-event'}, ...options});
       card.hass = {states, connection, locale:{language:'en'}, config:{time_zone:'UTC'}, localize:() => '',
@@ -85,7 +93,7 @@ require('node:test')('Family agenda filters individual shared events, not calend
       root.replaceChildren(card);
     };
     mount();
-  });
+  },config);
   const rows = page.locator('.column-events');
   const shown = async () => (await rows.allInnerTexts()).join(' ');
   await rows.getByText('Shared',{exact:true}).waitFor();
@@ -111,8 +119,22 @@ require('node:test')('Family agenda filters individual shared events, not calend
   const agenda = page.locator('main');
   const dates = [['2026-04-21','Trash pickup'],['2026-04-23','Recycling pickup']];
   assert.deepEqual(await pickups(agenda),dates);
-  await chip('Mentions Melanie').tap();
-  assert.equal(await chip('Mentions Melanie').getAttribute('aria-pressed'),'true');
+  const pickup = rows.getByText('School pickup',{exact:true});
+  assert.equal(await pickup.count(),1);
+  assert.equal(await chip('Filter family').count(),0);
+  await chip('Filter Sydney').tap();
+  assert.match(await shown(),/No school/);
+  assert.equal(await pickup.count(),1);
+  assert.match(await shown(),/SYDNEY: piano/);
+  assert.match(await shown(),/Concert/);
+  assert.match(await shown(),/Visit/);
+  assert.doesNotMatch(await shown(),/Preschool|Shared|Chris rehearsal|Practice/);
+  await chip('Car').tap();
+  assert.equal(await pickup.count(),1);
+  assert.doesNotMatch(await shown(),/Concert|Visit|SYDNEY|Practice/);
+  await chip('All').tap();
+  await chip('Filter Melanie').tap();
+  assert.equal(await chip('Filter Melanie').getAttribute('aria-pressed'),'true');
   assert.deepEqual(await pickups(agenda),dates);
   if (process.env.TODOS_JS) {
     await page.evaluate(() => remind('Pack snacks'));
@@ -120,16 +142,18 @@ require('node:test')('Family agenda filters individual shared events, not calend
   }
   assert.match(await shown(),/Practice/);
   assert.doesNotMatch(await shown(),/Chris rehearsal|Shared/);
-  await chip('Mentions Melanie').tap();
-  assert.equal(await chip('Mentions Melanie').getAttribute('aria-pressed'),'false');
+  await chip('Filter Melanie').tap();
+  assert.equal(await chip('Filter Melanie').getAttribute('aria-pressed'),'false');
   if (process.env.TODOS_JS) assert.ok(await reminder('Pack snacks').isVisible());
   assert.match(await shown(),/Shared/);
-  await chip('Mentions Chris').tap();
+  await chip('Filter Chris').tap();
   await bar.getByText('Next in 2h',{exact:true}).waitFor();
   assert.match(await shown(),/Chris rehearsal/);
   assert.match(await shown(),/Practice/);
   assert.doesNotMatch(await shown(),/Christmas|Shared|Recital/);
-  await chip('Mentions Miles or on Miles calendar').tap();
+  await chip('Filter Melanie').tap();
+  assert.equal(await rows.getByText('Practice',{exact:true}).count(),1);
+  await chip('Filter Miles').tap();
   assert.match(await shown(),/Recital/);
   assert.match(await shown(),/Practice/);
   await chip('Car').tap();
@@ -144,7 +168,7 @@ require('node:test')('Family agenda filters individual shared events, not calend
   await bar.getByText('Next in 3h',{exact:true}).waitFor();
   await page.clock.fastForward(4*60000);
   await bar.getByText('Next in 2h 56m',{exact:true}).waitFor();
-  await chip('Mentions Sydney').tap();
+  await chip('Filter Connor').tap();
   assert.doesNotMatch(await bar.innerText(),/Next in/);
   if (process.env.TODOS_JS) assert.ok(await reminder('Pack snacks').isVisible());
   await page.clock.fastForward(2*60000);
@@ -210,11 +234,8 @@ require('node:test')('Family agenda filters individual shared events, not calend
   await page.locator('#calendar-card-day-2026-04-22 .wall-pickup').waitFor({state:'attached'});
   assert.deepEqual(await pickups(agenda),[['2026-04-22','Recycling pickup']]);
   if (process.env.TODOS_JS) {
-    const home=JSON.parse(execFileSync('ruby',['-ryaml','-rjson','-e',
-      'puts YAML.safe_load(File.read("dashboards/wall-panel.yaml"), aliases:true)["views"].first.to_json']));
-    const agendaConfig=home.sections[1].cards[0];
     await page.locator('main').evaluate(e=>e.style.width='335px');
-    await page.evaluate(({todos,toolbar,column})=>mount(['calendar.family'],{title:undefined,todos,toolbar,column}),agendaConfig);
+    await page.evaluate(({todos,toolbar,column})=>mount(['calendar.family'],{title:undefined,todos,toolbar,column}),config);
     await page.getByRole('button',{name:/Pack (lunch|snacks)/}).first().waitFor();
     const undated=page.getByText('Undated errand',{exact:true}).first();
     assert.equal(await undated.isVisible(),false);
@@ -226,6 +247,15 @@ require('node:test')('Family agenda filters individual shared events, not calend
     await bar.waitFor();
     await page.locator('main').evaluate(e=>e.style.width='810px');
   }
+  // A visual editor save can change a chip's name, ID and filter without a remount.
+  await page.locator('calendar-card-pro').evaluate((card,cfg) => {
+    cfg.profiles.splice(1,6,{id:'club',name:'Club',calendars:[{entity:'calendar.family',allowlist:'Practice'}]});
+    card.setConfig(cfg);
+  },config);
+  await chip('Filter Club').tap();
+  await rows.getByText('Practice',{exact:true}).waitFor();
+  assert.doesNotMatch(await shown(),/Shared|Concert/);
+  assert.equal(await chip('Filter Sydney').count(),0);
   await page.evaluate(() => mount(['calendar.miles']));
   await rows.getByText('Recital',{exact:true}).waitFor();
   assert.equal(await bar.count(),0);

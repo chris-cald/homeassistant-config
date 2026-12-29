@@ -17,8 +17,7 @@ test('Home keeps one agenda, board and weather layout for every room', () => {
   assert.equal(home.type, 'sections');
   assert.deepEqual(kiosk_mode.user_settings,[{users:['Argyle'],hide_dialog_header_history:true}]);
   assert.equal(find('custom:whiteboard-canvas-card').grid_options.rows,'auto');
-  assert.deepEqual(home.sections.slice(0,2).map(s=>s.column_span ?? 1),[1,1],
-    'HA should place both cards in two columns even before the wall module loads');
+  assert.equal(home.sections[1].column_span,home.max_columns-1);
   assert.deepEqual(views.filter(v=>!v.subview).map(v=>v.path),['home']);
   assert.equal(find('custom:whiteboard-canvas-card').sync_channel, 'canvas_studio');
   assert.equal(find('custom:whiteboard-canvas-card').enable_sync, true);
@@ -34,9 +33,14 @@ test('Home keeps one agenda, board and weather layout for every room', () => {
     assert.equal(agenda.show_empty_days, true);
     assert.equal(agenda.show_past_events, true);
   }
-  assert.deepEqual(calendar.entities.map(c => c.entity), ['calendar.family']);
+  assert.equal(calendar.config_version,7);
+  assert.deepEqual([...new Set(calendar.profiles.flatMap(p=>p.calendars.map(c=>c.entity)))],['calendar.family']);
   assert.equal(calendar.title, undefined);
-  assert.equal(calendar.todo_lists[0].entity, 'todo.reminders');
+  assert.equal(calendar.profiles[0].todo_lists[0].entity, 'todo.reminders');
+  assert.equal(calendar.todos.assignees,false);
+  const lab=JSON.parse(execFileSync('ruby',['-ryaml','-rjson','-e',
+    'puts YAML.safe_load(File.read("dashboards/wall-lab.yaml"),aliases:true)["views"][0]["sections"][1]["cards"][0].to_json']));
+  assert.deepEqual(lab.profiles,calendar.profiles);
   assert.equal(calendar.tap_action.action, 'overlay');
   assert.equal(calendar.overlay.view, 'month');
   assert.equal(calendar.hold_action.action, 'add-event');

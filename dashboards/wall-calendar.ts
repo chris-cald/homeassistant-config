@@ -1,19 +1,19 @@
-// Calendar Card Pro 7.x: the legend toggles whole entities, not events.
-// Filter its visible-event projection, never the data used for sync or editing.
+// Calendar Card Pro 7.2 matches each event to its profile entries. Narrow only
+// its visible-event projection, never the data used for sync or editing.
 export {};
-type Entry = {summary?:string; description?:string; location?:string; _entityId:string;
+type Profile = {id:string; name?:string; person?:string; color?:string; show_in_legend?:boolean; calendars:string[]};
+type Entry = {location?:string; _matchedConfig?:{_ownerId?:string};
   start?:{dateTime?:string}; _sourceStart?:{dateTime?:string}};
 type Place = {friendly_name?:string; latitude?:number; longitude?:number};
 type States = Record<string, {state:string; attributes:Place}>;
 type Agenda = HTMLElement & {
-  config?: {entities: (string | {entity:string})[]; hide_when_empty?:boolean};
+  config?: {entities: (string | {entity:string})[]; hide_when_empty?:boolean; _profiles?:{profiles:Profile[]}};
   hass?: {states:States};
   preview:boolean; editMode:boolean; overlayFrame?:object;
   groupedEvents: {events: Entry[]}[];
   addController(controller:{hostConnected():void; hostUpdated():void; hostDisconnected():void}):void;
   requestUpdate():void;
 };
-const people = ['chris','melanie','jackson','miles','connor','sydney'];
 const home = /^\/wall-(?:panel|lab)(?:\/home)?\/?$/;
 function family(card: Agenda) {
   const ids = card.config?.entities?.map(e => typeof e === 'string' ? e : e.entity);
@@ -92,22 +92,21 @@ function homeGrid(card: Agenda) {
 }
 
 function filters(card: Agenda, key: string, visible: () => Entry[]) {
+  const config = card.config;
+  const people = config?._profiles?.profiles.filter(p => p.calendars.length && p.show_in_legend !== false) ?? [];
   const grid = homeGrid(card);
   const selected = new Set<string>();
   const bar = document.createElement('div');
   bar.className = 'wall-filters';
   bar.setAttribute('role','group');
-  bar.setAttribute('aria-label','Filter events by name mentions, not confirmed attendees');
+  bar.setAttribute('aria-label','Filter events by profile and travel');
   bar.innerHTML = `<style>
     .wall-filters {display:flex;flex-wrap:wrap;align-items:center;gap:4px;position:relative;z-index:1;flex:none;
       overflow-x:auto;white-space:nowrap;padding:2px;font:500 14px/1.2 sans-serif}
     ha-card:has(.todo-view) > .wall-filters {display:none}
     .wall-filters button {flex:none;min-width:44px;height:44px;padding:0 10px;cursor:pointer;
       border-radius:22px;border:1px solid var(--divider-color,#999);background:none;color:inherit;font:inherit}
-    .wall-filters button[aria-label] {min-width:56px;padding:0 5px}
     .wall-filters button[aria-pressed=true] {background:var(--primary-text-color,#176b69);color:var(--card-background-color,white);font-weight:bold}
-    .wall-filters b {display:block;font-size:16px}
-    .wall-filters small {display:block;font-size:12px}
     .wall-filters span {margin-inline-start:auto;font-variant-numeric:tabular-nums}
   </style>`;
   for (const type of ['click','keydown','keyup','pointerdown','pointerup']) bar.addEventListener(type, e => e.stopPropagation());
@@ -122,20 +121,9 @@ function filters(card: Agenda, key: string, visible: () => Entry[]) {
     for (const [id,b] of buttons) b.setAttribute('aria-pressed',String(id ? selected.has(id) : !selected.size));
     card.requestUpdate();
   };
-  for (const id of ['', ...people, 'car']) {
+  function add(id:string, name:string) {
     const button = document.createElement('button');
-    const name = id ? id[0].toUpperCase()+id.slice(1) : 'All';
     button.textContent = name;
-    if (id && id !== 'car') {
-      if (id === people[0]) bar.append('Mentions');
-      const initials = document.createElement('b');
-      initials.textContent = name.slice(0,/^[cm]/.test(id) ? 2 : 1);
-      const label = document.createElement('small');
-      label.textContent = name;
-      button.replaceChildren(initials,label);
-      button.title = `Mentions ${name}`+(id === 'miles' ? ' or on Miles calendar' : '');
-      button.setAttribute('aria-label',button.title);
-    }
     button.onclick = () => {
       if (!id) selected.clear();
       else if (!selected.delete(id)) selected.add(id);
@@ -143,7 +131,16 @@ function filters(card: Agenda, key: string, visible: () => Entry[]) {
     };
     buttons.set(id,button);
     bar.append(button);
+    return button;
   }
+  add('','All');
+  for (const p of people) {
+    const name = p.name || (p.person && card.hass?.states[p.person]?.attributes.friendly_name) || p.id;
+    const button = add('profile:'+p.id,name);
+    button.setAttribute('aria-label','Filter '+name);
+    if (p.color) button.style.borderColor = p.color;
+  }
+  add('car','Car');
   // Apply after native visibility, before day splitting and deduplication.
   Object.defineProperty(card,key,{configurable:true,get() {
     const events = visible();
@@ -156,14 +153,10 @@ function filters(card: Agenda, key: string, visible: () => Entry[]) {
       const zone = states[id].attributes;
       if (zone.friendly_name) zones.set(zone.friendly_name.toLowerCase(),zone);
     }
-    const names = people.filter(id => selected.has(id)).map(id =>
-      states[`person.${id}`]?.attributes.friendly_name?.toLowerCase().split(/\s+/)[0] || id);
-    return events.filter(event => {
-      if (car && !needsCar(event.location ?? '',states['zone.home']?.attributes,zones)) return false;
-      if (!names.length || (selected.has('miles') && event._entityId === 'calendar.miles')) return true;
-      const words = `${event.summary ?? ''} ${event.description ?? ''}`.toLowerCase().match(/[\p{L}\p{N}_]+/gu);
-      return names.some(name => words?.includes(name));
-    });
+    const byProfile = selected.size > Number(car);
+    return events.filter(event =>
+      (!byProfile || selected.has('profile:'+event._matchedConfig?._ownerId)) &&
+      (!car || needsCar(event.location ?? '',states['zone.home']?.attributes,zones)));
   }});
   const next = document.createElement('span');
   bar.append(next);
@@ -181,7 +174,7 @@ function filters(card: Agenda, key: string, visible: () => Entry[]) {
   window.addEventListener('pointerdown',activity,true);
   window.addEventListener('keydown',activity,true);
   update();
-  return {bar,countdown,remove() {
+  return {config,bar,countdown,remove() {
     clearTimeout(idle);
     window.removeEventListener('pointerdown',activity,true);
     window.removeEventListener('keydown',activity,true);
@@ -225,10 +218,10 @@ customElements.whenDefined('calendar-card-pro').then(ctor => {
         },60000);
         if (!active) { clearInterval(tick); tick = undefined; }
         const header = active && !card.overlayFrame && card.shadowRoot?.querySelector('ha-card.calendar-card-pro > .header-container');
-        if (!header) {
+        if (!header || row?.config !== card.config) {
           row?.remove();
           row = undefined;
-          return;
+          if (!header) return;
         }
         if (!row && (Object.hasOwn(card,key) || !Object.isExtensible(card))) return;
         row ??= filters(card,key,visible.bind(card));
